@@ -50,5 +50,8 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 
 ## order_payments (olist_order_payments_dataset)
 - Rows: 103,886 | Columns: 5 | Nulls: none
-- order_id repeats (4,446 repeated rows): one order can have several payments. Candidate composite key: (order_id, payment_sequential), to be verified.
+- Primary key (verified): (order_id, payment_sequential), 0 duplicates.
+- 99,440 of 99,441 orders have at least one payment; 1 order has none (to be investigated).
+- payment_type: credit_card 76,795; boleto 19,784; voucher 5,775; debit_card 1,529; not_defined 3.
+- Anomalies (kept as-is): 3 rows with payment_type not_defined; 2 rows with payment_installments = 0; 9 rows with payment_value = 0.
 - payment_value read as float64; plan: NUMERIC(10,2) in PostgreSQL.
