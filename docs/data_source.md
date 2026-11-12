@@ -53,5 +53,5 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - Primary key (verified): (order_id, payment_sequential), 0 duplicates.
 - 99,440 of 99,441 orders have a payment; the 1 without (bfbd0f9bdef84302105ad712db648a6c) is status delivered, a source inconsistency (kept as-is).
 - payment_type: credit_card 76,795; boleto 19,784; voucher 5,775; debit_card 1,529; not_defined 3.
-- Anomalies (kept as-is): 9 rows with payment_value = 0 (6 voucher, 3 not_defined); the 3 not_defined rows are all payment_sequential 1 with value 0. 2 rows with payment_installments = 0 (not yet inspected).
+- Anomalies (kept as-is): 9 rows with payment_value = 0 (6 voucher, 3 not_defined). The 3 not_defined rows belong to canceled orders (payment never completed). 2 credit_card rows (payment_sequential 2) have payment_installments = 0 with non-zero value, a source data error; do not add CHECK (payment_installments >= 1).
 - payment_value read as float64; plan: NUMERIC(10,2) in PostgreSQL.
