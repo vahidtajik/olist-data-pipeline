@@ -13,3 +13,9 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - Nullable: order_approved_at (160), order_delivered_carrier_date (1,783), order_delivered_customer_date (2,965)
 - Statuses: delivered, shipped, canceled, unavailable, invoiced, processing, created, approved
 - Known inconsistencies (kept as-is): 8 delivered orders without customer delivery date; 6 canceled orders with a customer delivery date.
+
+## customers (olist_customers_dataset)
+- Rows: 99,441 | Columns: 5 | Nulls: none
+- Primary key: customer_id (0 duplicates); one customer_id per order.
+- customer_unique_id identifies the real person: 96,096 unique values; 2,997 people ordered more than once.
+- customer_zip_code_prefix is read as int64; leading zeros may be lost. Plan: store as VARCHAR(5) and read with dtype=str in ETL (to be verified).
