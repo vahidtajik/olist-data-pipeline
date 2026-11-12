@@ -64,3 +64,9 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - Nulls: review_comment_title 87,656; review_comment_message 58,247; all other columns complete. Both text columns are nullable by design (score-only reviews).
 - review_creation_date and review_answer_timestamp are strings; convert to TIMESTAMP in ETL.
 - review_comment_message may contain newlines/commas; mind CSV quoting when bulk loading.
+
+## geolocation (olist_geolocation_dataset)
+- Rows: 1,000,163 | Columns: 5 | Nulls: none
+- No natural key: geolocation_zip_code_prefix repeats heavily (981,148 repeated rows, about 19,015 distinct prefixes, to be verified with nunique).
+- geolocation_zip_code_prefix read as int64; same leading-zero risk. Plan: VARCHAR(5), dtype=str in ETL.
+- Impact: do not JOIN directly to customers/sellers (row explosion) and no foreign key. Plan: aggregate to one row per zip prefix in ETL (design decision for the ERD stage).
