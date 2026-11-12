@@ -55,3 +55,10 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - payment_type: credit_card 76,795; boleto 19,784; voucher 5,775; debit_card 1,529; not_defined 3.
 - Anomalies (kept as-is): 9 rows with payment_value = 0 (6 voucher, 3 not_defined). The 3 not_defined rows belong to canceled orders (payment never completed). 2 credit_card rows (payment_sequential 2) have payment_installments = 0 with non-zero value, a source data error; do not add CHECK (payment_installments >= 1).
 - payment_value read as float64; plan: NUMERIC(10,2) in PostgreSQL.
+
+## order_reviews (olist_order_reviews_dataset)
+- Rows: 99,224 | Columns: 7
+- review_id is NOT unique (814 repeated rows); primary key to be determined.
+- Nulls: review_comment_title 87,656; review_comment_message 58,247; all other columns complete. Both text columns are nullable by design (score-only reviews).
+- review_creation_date and review_answer_timestamp are strings; convert to TIMESTAMP in ETL.
+- review_comment_message may contain newlines/commas; mind CSV quoting when bulk loading.
