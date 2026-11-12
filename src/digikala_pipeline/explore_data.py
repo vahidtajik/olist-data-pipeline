@@ -27,3 +27,19 @@ print(df.isna().sum())
 # 8. تعداد order_id تکراری
 print("\n--- Duplicate order_id ---")
 print(df["order_id"].duplicated().sum())
+
+# 9. توزیع وضعیت سفارش‌ها
+print("\n--- Order Status ---")
+print(df["order_status"].value_counts())
+
+# 10. سفارش‌های delivered که تاریخ تحویل به مشتری ندارند
+print("\n--- Delivered but no customer delivery date ---")
+mask = (df["order_status"] == "delivered") & (df["order_delivered_customer_date"].isna())
+print(mask.sum())
+print(df[mask][["order_id", "order_status", "order_delivered_carrier_date", "order_delivered_customer_date"]])
+
+# 11. سفارش‌هایی که delivered نیستند ولی تاریخ تحویل دارند
+print("\n--- Not delivered but has customer delivery date ---")
+mask2 = (df["order_status"] != "delivered") & (df["order_delivered_customer_date"].notna())
+print(mask2.sum())
+print(df[mask2]["order_status"].value_counts())

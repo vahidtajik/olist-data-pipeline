@@ -2,7 +2,9 @@
 
 ## Source
 Brazilian E-Commerce Public Dataset by Olist (9 CSV files, stored as .csv.gz in data/raw/olist/).
-License: see LICENSE file in the original download.
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0).
+License text: https://creativecommons.org/licenses/by-nc-sa/4.0/
+Usage: non-commercial portfolio/learning project. Raw data is not redistributed in this repository (excluded via .gitignore).
 
 ## orders (olist_orders_dataset)
 - Rows: 99,441 | Columns: 8
