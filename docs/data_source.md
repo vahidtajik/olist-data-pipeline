@@ -67,6 +67,6 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 
 ## geolocation (olist_geolocation_dataset)
 - Rows: 1,000,163 | Columns: 5 | Nulls: none
-- No natural key: geolocation_zip_code_prefix repeats heavily (981,148 repeated rows, about 19,015 distinct prefixes, to be verified with nunique).
-- geolocation_zip_code_prefix read as int64; same leading-zero risk. Plan: VARCHAR(5), dtype=str in ETL.
+- No natural key: geolocation_zip_code_prefix repeats heavily (981,148 repeated rows). 19,015 distinct prefixes (verified).
+- geolocation_zip_code_prefix read as int64; leading zeros are lost (verified): min is 1001, and 245,733 rows (about 24%) have 4-digit prefixes. Plan: VARCHAR(5), read with dtype=str and zero-pad to 5 digits in ETL.
 - Impact: do not JOIN directly to customers/sellers (row explosion) and no foreign key. Plan: aggregate to one row per zip prefix in ETL (design decision for the ERD stage).
