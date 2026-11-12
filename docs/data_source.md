@@ -28,7 +28,8 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 ## products (olist_products_dataset)
 - Rows: 32,951 | Columns: 9
 - Primary key: product_id (0 duplicates).
-- Nulls: 610 in product_category_name, product_name_lenght, product_description_lenght, product_photos_qty; 2 in weight/length/height/width. Likely co-occurring per row (to be verified).
+- Nulls: 610 in product_category_name, product_name_lenght, product_description_lenght, product_photos_qty; 2 in weight/length/height/width.
+- Verified: the 610 nulls co-occur in the same rows across the 4 metadata columns; the 2 nulls co-occur across the 4 weight/dimension columns. Keep as NULL in ETL.
 - Source typo: product_name_lenght / product_description_lenght. Plan: rename to *_length in ETL.
 - Numeric columns read as float64 because of NaN; plan: INTEGER in PostgreSQL, nullable Int64 in pandas.
 - product_category_name is Portuguese; joins to product_category_name_translation.
