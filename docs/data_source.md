@@ -58,7 +58,9 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 
 ## order_reviews (olist_order_reviews_dataset)
 - Rows: 99,224 | Columns: 7
-- review_id is NOT unique (814 repeated rows); primary key to be determined.
+- Primary key (verified): (review_id, order_id), 0 duplicates. review_id alone repeats (814 repeated rows): one review_id can link to several orders.
+- 98,673 of 99,441 orders have a review; 768 have none. Some orders have more than one review (99,224 rows vs 98,673 orders). Use LEFT JOIN from orders.
+- review_score values: only 1 to 5 (1: 11,424; 2: 3,151; 3: 8,179; 4: 19,142; 5: 57,328).
 - Nulls: review_comment_title 87,656; review_comment_message 58,247; all other columns complete. Both text columns are nullable by design (score-only reviews).
 - review_creation_date and review_answer_timestamp are strings; convert to TIMESTAMP in ETL.
 - review_comment_message may contain newlines/commas; mind CSV quoting when bulk loading.
