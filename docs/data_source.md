@@ -47,3 +47,8 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - shipping_limit_date is a string; convert to TIMESTAMP in ETL.
 - price and freight_value read as float64; plan: NUMERIC(10,2) in PostgreSQL.
 
+
+## order_payments (olist_order_payments_dataset)
+- Rows: 103,886 | Columns: 5 | Nulls: none
+- order_id repeats (4,446 repeated rows): one order can have several payments. Candidate composite key: (order_id, payment_sequential), to be verified.
+- payment_value read as float64; plan: NUMERIC(10,2) in PostgreSQL.
