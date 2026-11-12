@@ -33,3 +33,9 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - Source typo: product_name_lenght / product_description_lenght. Plan: rename to *_length in ETL.
 - Numeric columns read as float64 because of NaN; plan: INTEGER in PostgreSQL, nullable Int64 in pandas.
 - product_category_name is Portuguese; joins to product_category_name_translation.
+
+## product_category_name_translation
+- Rows: 71 | Columns: 2 | Nulls: none
+- Primary key: product_category_name (0 duplicates); maps Portuguese to English category names.
+- Coverage: products has 73 distinct categories; 2 have no translation (pc_gamer, portateis_cozinha_e_preparadores_de_alimentos). No unused translations.
+- Impact: use LEFT JOIN from products; no foreign key to this table. Handling of the 2 missing translations: to be decided.
