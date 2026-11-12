@@ -43,7 +43,7 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 ## order_items (olist_order_items_dataset)
 - Rows: 112,650 | Columns: 7 | Nulls: none
 - Primary key (verified): (order_id, order_item_id), 0 duplicates. One order can have up to 21 items.
-- 98,666 of 99,441 orders have at least one item; 775 orders have no items (to be investigated). Use LEFT JOIN from orders.
+- 98,666 of 99,441 orders have at least one item; 775 orders have no items: unavailable 603, canceled 164, created 5, invoiced 2, shipped 1. The 3 invoiced/shipped orders without items are source inconsistencies (kept as-is). Use LEFT JOIN from orders.
 - shipping_limit_date is a string; convert to TIMESTAMP in ETL.
 - price and freight_value read as float64; plan: NUMERIC(10,2) in PostgreSQL.
 
