@@ -18,7 +18,7 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - Rows: 99,441 | Columns: 5 | Nulls: none
 - Primary key: customer_id (0 duplicates); one customer_id per order.
 - customer_unique_id identifies the real person: 96,096 unique values; 2,997 people ordered more than once.
-- customer_zip_code_prefix is read as int64; leading zeros may be lost. Plan: store as VARCHAR(5) and read with dtype=str in ETL (to be verified).
+- customer_zip_code_prefix is read as int64; leading zeros are lost (verified): min is 1003, and 23,995 rows (about 24%) have 4-digit prefixes. Plan: VARCHAR(5), read with dtype=str and zero-pad to 5 digits in ETL.
 
 ## sellers (olist_sellers_dataset)
 - Rows: 3,095 | Columns: 4 | Nulls: none
