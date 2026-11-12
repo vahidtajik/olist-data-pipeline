@@ -23,7 +23,7 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 ## sellers (olist_sellers_dataset)
 - Rows: 3,095 | Columns: 4 | Nulls: none
 - Primary key: seller_id (0 duplicates).
-- seller_zip_code_prefix is read as int64; same leading-zero risk as customers. Plan: VARCHAR(5), read with dtype=str in ETL.
+- seller_zip_code_prefix is read as int64; leading zeros are lost (verified): min is 1001, and 1,027 rows (about 33%) have 4-digit prefixes. Plan: VARCHAR(5), read with dtype=str and zero-pad to 5 digits in ETL.
 
 ## products (olist_products_dataset)
 - Rows: 32,951 | Columns: 9
