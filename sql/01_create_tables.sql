@@ -87,10 +87,10 @@ CREATE TABLE order_reviews (
 );
 
 
+-- One row per zip prefix; coordinates are aggregated from geolocation (mean or median).
+-- City/state intentionally omitted: geolocation spellings are inconsistent.
 CREATE TABLE zip_code_location (
     zip_code_prefix VARCHAR(5) PRIMARY KEY,
-    latitude DOUBLE PRECISION,
-    longitude DOUBLE PRECISION,
-    city TEXT,
-    state CHAR(2)
+    latitude DOUBLE PRECISION NOT NULL,
+    longitude DOUBLE PRECISION NOT NULL
 );
