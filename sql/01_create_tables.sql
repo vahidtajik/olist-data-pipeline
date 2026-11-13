@@ -64,6 +64,27 @@ CREATE TABLE order_items (
     FOREIGN KEY (seller_id) REFERENCES sellers (seller_id)
 );
 
--- TODO (your next task): order_payments
--- TODO (your next task): order_reviews
+CREATE TABLE order_payments (
+    order_id TEXT NOT NULL,
+    payment_sequential INTEGER NOT NULL,
+    payment_type TEXT NOT NULL,
+    payment_installments INTEGER NOT NULL,
+    payment_value NUMERIC(10,2) NOT NULL,
+    PRIMARY KEY (order_id, payment_sequential),
+    FOREIGN KEY (order_id) REFERENCES orders (order_id)
+);
+
+CREATE TABLE order_reviews (
+    review_id TEXT NOT NULL,
+    order_id TEXT NOT NULL,
+    review_score INTEGER NOT NULL CHECK (review_score BETWEEN 1 AND 5),
+    review_comment_title TEXT,
+    review_comment_message TEXT,
+    review_creation_date TIMESTAMP NOT NULL,
+    review_answer_timestamp TIMESTAMP NOT NULL,
+    PRIMARY KEY (review_id, order_id),
+    FOREIGN KEY (order_id) REFERENCES orders (order_id)
+);
+
+
 -- TODO (later): zip_code_location (aggregated geolocation, no foreign keys)
