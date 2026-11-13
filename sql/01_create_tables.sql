@@ -64,10 +64,14 @@ CREATE TABLE order_items (
     FOREIGN KEY (seller_id) REFERENCES sellers (seller_id)
 );
 
+-- Do not add CHECK (payment_installments >= 1): 2 source rows have 0.
 CREATE TABLE order_payments (
     order_id TEXT NOT NULL,
     payment_sequential INTEGER NOT NULL,
-    payment_type TEXT NOT NULL,
+    payment_type TEXT NOT NULL
+        CHECK (payment_type IN (
+            'credit_card', 'boleto', 'voucher', 'debit_card', 'not_defined'
+        )),
     payment_installments INTEGER NOT NULL,
     payment_value NUMERIC(10,2) NOT NULL,
     PRIMARY KEY (order_id, payment_sequential),
@@ -86,9 +90,9 @@ CREATE TABLE order_reviews (
     FOREIGN KEY (order_id) REFERENCES orders (order_id)
 );
 
-
--- One row per zip prefix; coordinates are aggregated from geolocation (mean or median).
--- City/state intentionally omitted: geolocation spellings are inconsistent.
+-- One row per zip prefix; coordinates aggregated from geolocation in ETL.
+-- City/state intentionally omitted (inconsistent spellings in geolocation).
+-- No foreign keys: 157 customer and 7 seller prefixes are missing here.
 CREATE TABLE zip_code_location (
     zip_code_prefix VARCHAR(5) PRIMARY KEY,
     latitude DOUBLE PRECISION NOT NULL,
