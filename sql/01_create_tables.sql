@@ -87,4 +87,10 @@ CREATE TABLE order_reviews (
 );
 
 
--- TODO (later): zip_code_location (aggregated geolocation, no foreign keys)
+CREATE TABLE zip_code_location (
+    zip_code_prefix VARCHAR(5) PRIMARY KEY,
+    latitude DOUBLE PRECISION,
+    longitude DOUBLE PRECISION,
+    city TEXT,
+    state CHAR(2)
+);
