@@ -33,6 +33,7 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - Source typo: product_name_lenght / product_description_lenght. Plan: rename to *_length in ETL.
 - Numeric columns read as float64 because of NaN; plan: INTEGER in PostgreSQL, nullable Int64 in pandas.
 - product_category_name is Portuguese; joins to product_category_name_translation.
+- Numeric types verified: no fractional values in the 7 numeric columns, so INTEGER is safe. Anomaly: 4 products have product_weight_g = 0 (source data error, kept as-is; do not add CHECK weight > 0). No product has a zero length/height/width.
 
 ## product_category_name_translation
 - Rows: 71 | Columns: 2 | Nulls: none
