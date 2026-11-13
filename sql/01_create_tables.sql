@@ -26,3 +26,19 @@ CREATE TABLE products (
     product_height_cm INTEGER,
     product_width_cm INTEGER
 );
+
+CREATE TABLE product_category_name_translation (
+    product_category_name TEXT PRIMARY KEY,
+    product_category_name_english TEXT NOT NULL
+);
+
+CREATE TABLE orders (
+    order_id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL REFERENCES customers (customer_id),
+    order_status TEXT NOT NULL,
+    order_purchase_timestamp TIMESTAMP NOT NULL,
+    order_approved_at TIMESTAMP,
+    order_delivered_carrier_date TIMESTAMP,
+    order_delivered_customer_date TIMESTAMP,
+    order_estimated_delivery_date TIMESTAMP NOT NULL
+);
