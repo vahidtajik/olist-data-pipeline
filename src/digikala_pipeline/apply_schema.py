@@ -1,5 +1,7 @@
 import os
+import sys
 from pathlib import Path
+
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
@@ -31,20 +33,31 @@ SQL_FILE = Path("sql/01_create_tables.sql")
 
 
 def main() -> None:
-    sql = SQL_FILE.read_text(encoding="utf-8")
     engine = create_engine(url)
+
+    # Safety lock: refuse to run if the data tables already contain rows
+    with engine.connect() as conn:
+        exists = conn.execute(text("SELECT to_regclass('public.orders')")).scalar()
+        rows = conn.execute(text("SELECT count(*) FROM orders")).scalar() if exists else 0
+
+    if rows > 0 and "--force" not in sys.argv:
+        print(f"STOP: orders has {rows} rows. Running this would delete all data.")
+        print("Use --force only if you really want a full reset.")
+        return
+
+    sql = SQL_FILE.read_text(encoding="utf-8")
 
     # engine.begin() = one transaction: commits on success, rolls back on any error
     with engine.begin() as conn:
         conn.exec_driver_sql(sql)
 
     with engine.connect() as conn:
-        rows = conn.execute(text(
+        tables = conn.execute(text(
             "SELECT table_name FROM information_schema.tables "
             "WHERE table_schema = 'public' ORDER BY table_name"
         )).scalars().all()
-    print(f"{len(rows)} tables:")
-    for name in rows:
+    print(f"{len(tables)} tables:")
+    for name in tables:
         print(" -", name)
 
 
