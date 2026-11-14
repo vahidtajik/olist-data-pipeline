@@ -36,6 +36,8 @@ PostgreSQL 17   (schema in sql/01_create_tables.sql)
 
 ## Data model
 
+![ERD](docs/erd.png)
+
 9 tables, 6 foreign keys, 3 composite primary keys.
 
 | Table | Rows | Primary key |

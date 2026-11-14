@@ -98,3 +98,21 @@ def test_product_columns_renamed(conn):
     n = scalar(conn, "SELECT count(*) FROM information_schema.columns "
                      "WHERE table_name = 'products' AND column_name LIKE '%lenght%'")
     assert n == 0
+
+def test_every_order_has_a_customer(conn):
+    n = scalar(conn, "SELECT count(*) FROM orders o "
+                     "LEFT JOIN customers c ON c.customer_id = o.customer_id "
+                     "WHERE c.customer_id IS NULL")
+    assert n == 0
+
+
+def test_orders_without_items_match_docs(conn):
+    n = scalar(conn, "SELECT count(*) FROM orders o "
+                     "WHERE NOT EXISTS (SELECT 1 FROM order_items i "
+                     "WHERE i.order_id = o.order_id)")
+    assert n == 775
+
+
+def test_zero_weight_products(conn):
+    assert scalar(conn, "SELECT count(*) FROM products "
+                        "WHERE product_weight_g = 0") == 4    
