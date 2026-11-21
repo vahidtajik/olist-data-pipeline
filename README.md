@@ -101,7 +101,7 @@ renamed columns. Run: `python -m pytest tests -v`
 - **547 orders have more than one review**, so naive joins to reviews would
   duplicate rows.
 
-## How to run
+## How to run locally (without Docker)
 
 Requires Python 3.11 and a PostgreSQL server. Setup:
 
@@ -115,6 +115,30 @@ Requires Python 3.11 and a PostgreSQL server. Setup:
 5. Load data: `python src\digikala_pipeline\load_data.py`
 6. Test: `python -m pytest tests -v`
 7. Analyze: `python src\digikala_pipeline\run_queries.py`
+
+## Run with Docker (recommended)
+
+Requires Docker with the Compose plugin. Raw data files must be in `data/raw/olist/`.
+
+1. Create `.env` next to `docker-compose.yml`:
+
+```text
+DB_NAME=olist
+DB_USER=olist_user
+DB_PASSWORD=choose_a_password
+```
+
+2. Start the database and run the pipeline:
+
+```text
+docker compose up -d db
+docker compose run --rm app python src/digikala_pipeline/apply_schema.py
+docker compose run --rm app python src/digikala_pipeline/load_data.py
+docker compose run --rm app python -m pytest tests -v
+docker compose run --rm app python src/digikala_pipeline/run_queries.py
+```
+
+To reset everything (deletes the database volume): `docker compose down -v`
 
 ## Project structure
 
@@ -130,5 +154,5 @@ tests/                     test_data_quality.py
 ## Limitations and next steps
 
 - The load script is not idempotent: run it only on empty tables.
-- No orchestration or containerization yet (Docker and Airflow are planned).
+- No orchestration yet (Airflow is planned).
 - Dataset covers 2016 to 2018 and is not live.
