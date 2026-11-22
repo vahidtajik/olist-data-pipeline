@@ -31,17 +31,28 @@ url = URL.create(
 
 SQL_FILE = Path("sql/01_create_tables.sql")
 
+TABLES = [
+    "customers", "sellers", "products", "product_category_name_translation",
+    "zip_code_location", "orders", "order_items", "order_payments", "order_reviews",
+]
+
+
+def count_rows(conn) -> int:
+    total = 0
+    for t in TABLES:
+        if conn.execute(text(f"SELECT to_regclass('public.{t}')")).scalar():
+            total += conn.execute(text(f"SELECT count(*) FROM {t}")).scalar()
+    return total
 
 def main() -> None:
     engine = create_engine(url)
 
     # Safety lock: refuse to run if the data tables already contain rows
     with engine.connect() as conn:
-        exists = conn.execute(text("SELECT to_regclass('public.orders')")).scalar()
-        rows = conn.execute(text("SELECT count(*) FROM orders")).scalar() if exists else 0
+        rows = count_rows(conn)
 
     if rows > 0 and "--force" not in sys.argv:
-        print(f"STOP: orders has {rows} rows. Running this would delete all data.")
+        print(f"STOP: tables contain {rows} rows in total. Running this would delete all data.")
         print("Use --force only if you really want a full reset.")
         return
 

@@ -83,7 +83,7 @@ reference it; `order_items` also references `products` and `sellers`.
 
 ## Data quality tests
 
-`tests/test_data_quality.py` has 20 tests: row counts for all tables, 5-digit
+`tests/test_data_quality.py` has 23 tests: row counts for all tables, 5-digit
 zip codes, preserved leading zeros, the documented anomalies, no orphan rows,
 renamed columns. Run: `python -m pytest tests -v`
 

@@ -14,6 +14,7 @@ services:
 
   app:
     build: .
+    command: python src/digikala_pipeline/run_pipeline.py
     depends_on:
       db:
         condition: service_healthy
