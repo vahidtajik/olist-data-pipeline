@@ -101,26 +101,11 @@ renamed columns. Run: `python -m pytest tests -v`
 - **547 orders have more than one review**, so naive joins to reviews would
   duplicate rows.
 
-## How to run locally (without Docker)
-
-Requires Python 3.11 and a PostgreSQL server. Setup:
-
-1. Create a virtual environment and install dependencies:
-   `python -m venv .venv`, activate it, then `pip install -r requirements.txt`
-2. Copy `.env.example` to `.env` and fill in DB_HOST, DB_PORT, DB_NAME,
-   DB_USER, DB_PASSWORD.
-3. Download the dataset and place the 9 `.csv.gz` files in `data/raw/olist/`.
-4. Create the schema (refuses to run if tables contain data; use --force to reset):
-   `python src\digikala_pipeline\apply_schema.py`
-5. Load data: `python src\digikala_pipeline\load_data.py`
-6. Test: `python -m pytest tests -v`
-7. Analyze: `python src\digikala_pipeline\run_queries.py`
-
 ## Run with Docker (recommended)
 
 Requires Docker with the Compose plugin. Raw data files must be in `data/raw/olist/`.
 
-1. Create `.env` next to `docker-compose.yml`:
+1. Create a `.env` file next to `docker-compose.yml`:
 
 ```text
 DB_NAME=olist
@@ -128,17 +113,19 @@ DB_USER=olist_user
 DB_PASSWORD=choose_a_password
 ```
 
-2. Start the database and run the pipeline:
+2. Run the whole pipeline with one command (starts PostgreSQL, creates the schema, loads the data, runs the tests and the analytical queries):
 
 ```text
-docker compose up -d db
-docker compose run --rm app python src/digikala_pipeline/apply_schema.py
-docker compose run --rm app python src/digikala_pipeline/load_data.py
-docker compose run --rm app python -m pytest tests -v
-docker compose run --rm app python src/digikala_pipeline/run_queries.py
+docker compose up --build --abort-on-container-exit
 ```
 
-To reset everything (deletes the database volume): `docker compose down -v`
+3. Running it again is safe: the schema and load steps refuse to run when the tables already contain data, so nothing is deleted by accident. To reload on purpose, run `python src/digikala_pipeline/load_data.py --reload` inside the app container.
+
+4. To reset everything (deletes the Docker database volume):
+
+```text
+docker compose down -v
+```
 
 ## Project structure
 
