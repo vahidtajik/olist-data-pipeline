@@ -25,7 +25,7 @@ is not redistributed in this repository.
 data/raw/olist/*.csv.gz
         |
         v
-src/digikala_pipeline/load_data.py   (pandas: clean, cast, aggregate)
+src/olist_pipeline/load_data.py   (pandas: clean, cast, aggregate)
         |
         v
 PostgreSQL 17   (schema in sql/01_create_tables.sql)
@@ -119,7 +119,7 @@ DB_PASSWORD=choose_a_password
 docker compose up --build --abort-on-container-exit
 ```
 
-3. Running it again is safe: the schema and load steps refuse to run when the tables already contain data, so nothing is deleted by accident. To reload on purpose, run `python src/digikala_pipeline/load_data.py --reload` inside the app container.
+3. Running it again is safe: the schema and load steps refuse to run when the tables already contain data, so nothing is deleted by accident. To reload on purpose, run `python src/olist_pipeline/load_data.py --reload` inside the app container.
 
 4. To reset everything (deletes the Docker database volume):
 
@@ -133,7 +133,7 @@ docker compose down -v
 data/raw/olist/            raw files (git-ignored)
 docs/                      data_source.md (profiling), erd_design.md (decisions)
 sql/                       01_create_tables.sql, 02_analysis.sql
-src/digikala_pipeline/     apply_schema.py, load_data.py, run_queries.py,
+src/olist_pipeline/     apply_schema.py, load_data.py, run_queries.py,
                            profile_table.py
 tests/                     test_data_quality.py
 ````

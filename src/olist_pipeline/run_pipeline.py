@@ -2,10 +2,10 @@ import subprocess
 import sys
 
 STEPS = [
-    ["src/digikala_pipeline/apply_schema.py"],
-    ["src/digikala_pipeline/load_data.py"],
+    ["src/olist_pipeline/apply_schema.py"],
+    ["src/olist_pipeline/load_data.py"],
     ["-m", "pytest", "tests", "-q"],
-    ["src/digikala_pipeline/run_queries.py"],
+    ["src/olist_pipeline/run_queries.py"],
 ]
 
 for step in STEPS:
