@@ -222,3 +222,4 @@ __marimo__/
 logs/
 data/raw/*
 !data/raw/.gitkeep
+.vscode/
