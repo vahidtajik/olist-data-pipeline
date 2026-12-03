@@ -30,6 +30,7 @@ url = URL.create(
 )
 
 SQL_FILE = Path("sql/01_create_tables.sql")
+DROP_FILE = Path("sql/00_drop.sql")
 
 TABLES = [
     "customers", "sellers", "products", "product_category_name_translation",
@@ -60,6 +61,8 @@ def main() -> None:
 
     # engine.begin() = one transaction: commits on success, rolls back on any error
     with engine.begin() as conn:
+        if "--force" in sys.argv:
+            conn.exec_driver_sql(DROP_FILE.read_text(encoding="utf-8"))
         conn.exec_driver_sql(sql)
 
     with engine.connect() as conn:
