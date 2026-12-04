@@ -1,0 +1,169 @@
+"""Migrate orders from PostgreSQL (source of truth) to MongoDB (derived read model).
+
+Usage:
+    python src/olist_pipeline/migrate_to_mongo.py [--batch-size N] [--limit N] [--drop]
+
+Safe to re-run: every order is written with an upsert keyed by _id = order_id.
+Only --drop deletes anything, and only the MongoDB collection (never PostgreSQL).
+"""
+import argparse
+import logging
+import os
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so "olist_pipeline" imports work as a script
+
+from dotenv import load_dotenv  # noqa: E402
+from pymongo import MongoClient, ReplaceOne  # noqa: E402
+from pymongo.errors import BulkWriteError  # noqa: E402
+from sqlalchemy import bindparam, create_engine, text  # noqa: E402
+from sqlalchemy.engine import URL  # noqa: E402
+
+from olist_pipeline.mongo_transform import build_order_document  # noqa: E402
+
+load_dotenv()
+log = logging.getLogger("migrate")
+
+SQL_ORDERS = text("SELECT * FROM orders WHERE order_id > :last ORDER BY order_id LIMIT :n")
+SQL_CUSTOMERS = text("SELECT * FROM customers WHERE customer_id IN :ids").bindparams(
+    bindparam("ids", expanding=True))
+SQL_ITEMS = text("""
+    SELECT oi.*, p.product_category_name, t.product_category_name_english,
+           s.seller_city, s.seller_state
+    FROM order_items oi
+    LEFT JOIN products p ON p.product_id = oi.product_id
+    LEFT JOIN product_category_name_translation t ON t.product_category_name = p.product_category_name
+    LEFT JOIN sellers s ON s.seller_id = oi.seller_id
+    WHERE oi.order_id IN :ids
+""").bindparams(bindparam("ids", expanding=True))
+SQL_PAYMENTS = text("SELECT * FROM order_payments WHERE order_id IN :ids").bindparams(
+    bindparam("ids", expanding=True))
+SQL_REVIEWS = text("SELECT * FROM order_reviews WHERE order_id IN :ids").bindparams(
+    bindparam("ids", expanding=True))
+
+
+def pg_engine():
+    url = URL.create(
+        drivername="postgresql+psycopg",
+        username=os.getenv("DB_USER"),
+        password=os.getenv("DB_PASSWORD"),
+        host=os.getenv("DB_HOST"),
+        port=int(os.getenv("DB_PORT")),
+        database=os.getenv("DB_NAME"),
+    )
+    return create_engine(url)
+
+
+def mongo_collection():
+    client = MongoClient(
+        host=os.getenv("MONGO_HOST"),
+        port=int(os.getenv("MONGO_PORT")),
+        username=os.getenv("MONGO_USER"),
+        password=os.getenv("MONGO_PASSWORD"),
+        authSource="admin",
+        serverSelectionTimeoutMS=5000,
+    )
+    return client, client[os.getenv("MONGO_DB")]["orders"]
+
+
+def rows(conn, stmt, **params):
+    return [dict(r._mapping) for r in conn.execute(stmt, params)]
+
+
+def group_by_order(rows_):
+    out = defaultdict(list)
+    for r in rows_:
+        out[r["order_id"]].append(r)
+    return out
+
+
+def fetch_batch(conn, last, n):
+    """Five queries per batch, no matter how many orders (no N+1)."""
+    orders = rows(conn, SQL_ORDERS, last=last, n=n)
+    if not orders:
+        return [], {}, {}, {}, {}
+    ids = [o["order_id"] for o in orders]
+    customer_ids = list({o["customer_id"] for o in orders})
+    customers = {c["customer_id"]: c for c in rows(conn, SQL_CUSTOMERS, ids=customer_ids)}
+    items = group_by_order(rows(conn, SQL_ITEMS, ids=ids))
+    payments = group_by_order(rows(conn, SQL_PAYMENTS, ids=ids))
+    reviews = group_by_order(rows(conn, SQL_REVIEWS, ids=ids))
+    return orders, customers, items, payments, reviews
+
+
+def write(coll, ops):
+    """Returns (inserted, modified, failed)."""
+    try:
+        r = coll.bulk_write(ops, ordered=False)
+        return r.upserted_count, r.modified_count, 0
+    except BulkWriteError as e:
+        d = e.details
+        return d.get("nUpserted", 0), d.get("nModified", 0), len(d.get("writeErrors", []))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--batch-size", type=int, default=500)
+    ap.add_argument("--limit", type=int, default=None, help="only migrate the first N orders (for testing)")
+    ap.add_argument("--drop", action="store_true", help="drop the MongoDB collection first")
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    engine = pg_engine()
+    client, coll = mongo_collection()
+    client.admin.command("ping")
+
+    if args.drop:
+        log.warning("--drop: dropping MongoDB collection %s", coll.full_name)
+        coll.drop()
+
+    total = {"extracted": 0, "transformed": 0, "inserted": 0, "modified": 0, "failed": 0}
+    last, batch_no, t0 = "", 0, time.perf_counter()
+
+    with engine.connect() as conn:
+        while True:
+            n = args.batch_size
+            if args.limit is not None:
+                n = min(n, args.limit - total["extracted"])
+                if n <= 0:
+                    break
+            tb = time.perf_counter()
+            orders, customers, items, payments, reviews = fetch_batch(conn, last, n)
+            if not orders:
+                break
+            batch_no += 1
+            last = orders[-1]["order_id"]
+            total["extracted"] += len(orders)
+
+            ops = []
+            for o in orders:
+                oid = o["order_id"]
+                try:
+                    doc = build_order_document(o, customers[o["customer_id"]], items.get(oid, []),
+                                               payments.get(oid, []), reviews.get(oid, []))
+                    ops.append(ReplaceOne({"_id": oid}, doc, upsert=True))
+                except Exception as e:  # keep going, count it
+                    total["failed"] += 1
+                    log.error("transform failed for order %s: %r", oid, e)
+            total["transformed"] += len(ops)
+
+            inserted = modified = failed = 0
+            if ops:
+                inserted, modified, failed = write(coll, ops)
+            total["inserted"] += inserted
+            total["modified"] += modified
+            total["failed"] += failed
+            log.info("batch %d: orders=%d inserted=%d modified=%d failed=%d in %.2fs",
+                     batch_no, len(orders), inserted, modified, failed, time.perf_counter() - tb)
+
+    secs = time.perf_counter() - t0
+    log.info("DONE %s in %.1fs (%.0f orders/s)", total, secs, total["extracted"] / secs if secs else 0)
+    log.info("documents in MongoDB collection %s: %d", coll.full_name, coll.count_documents({}))
+    return 1 if total["failed"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
