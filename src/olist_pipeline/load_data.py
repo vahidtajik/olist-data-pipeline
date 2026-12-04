@@ -44,8 +44,13 @@ def zip5(series: pd.Series) -> pd.Series:
 
 
 def count_rows(conn) -> dict:
-    return {t: conn.execute(text(f"SELECT count(*) FROM {t}")).scalar() for t in TABLES}
-
+    counts = {}
+    for t in TABLES:
+        if conn.execute(text(f"SELECT to_regclass('public.{t}')")).scalar():
+            counts[t] = conn.execute(text(f"SELECT count(*) FROM {t}")).scalar()
+        else:
+            counts[t] = 0
+    return counts
 
 def main() -> None:
     reload_ = "--reload" in sys.argv
