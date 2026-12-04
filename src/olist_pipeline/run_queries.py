@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
 load_dotenv()
@@ -34,4 +34,4 @@ with engine.connect() as conn:
     for i, q in enumerate(queries):
         title = titles[i] if i < len(titles) else f"query {i + 1}"
         print("\n== " + title)
-        print(pd.read_sql_query(q.replace("%", "%%"), conn).to_string(index=False))
+        print(pd.read_sql_query(text(q), conn).to_string(index=False))
