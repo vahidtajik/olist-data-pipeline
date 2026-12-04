@@ -66,7 +66,7 @@ def test_known_delivered_without_date(conn):
 
 
 def test_known_canceled_with_delivery_date(conn):
-    n = scalar(conn, "SELECT count(*) FROM orders WHERE order_status <> 'delivered' "
+    n = scalar(conn, "SELECT count(*) FROM orders WHERE order_status = 'canceled' "
                      "AND order_delivered_customer_date IS NOT NULL")
     assert n == 6
 

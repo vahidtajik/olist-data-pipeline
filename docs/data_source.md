@@ -39,7 +39,7 @@ Usage: non-commercial portfolio/learning project. Raw data is not redistributed 
 - Rows: 71 | Columns: 2 | Nulls: none
 - Primary key: product_category_name (0 duplicates); maps Portuguese to English category names.
 - Coverage: products has 73 distinct categories; 2 have no translation (pc_gamer, portateis_cozinha_e_preparadores_de_alimentos). No unused translations.
-- Impact: use LEFT JOIN from products; no foreign key to this table. Handling of the 2 missing translations: to be decided.
+- Impact: use LEFT JOIN from products; no foreign key to this table. Handling of the 2 missing translations: use coalesce(english name, Portuguese name, 'unknown').
 
 ## order_items (olist_order_items_dataset)
 - Rows: 112,650 | Columns: 7 | Nulls: none

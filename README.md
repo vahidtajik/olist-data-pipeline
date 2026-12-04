@@ -87,6 +87,8 @@ reference it; `order_items` also references `products` and `sellers`.
 zip codes, preserved leading zeros, the documented anomalies, no orphan rows,
 renamed columns. Run: `python -m pytest tests -v`
 
+Note: the expected numbers in these tests are calibrated to this exact version of the Olist dataset (the 9 files as downloaded). A different release of the data can fail them on purpose.
+
 ## Sample results (`sql/02_analysis.sql`)
 
 - **Repeat-buyer rate: 3.12%** (2,997 of 96,096 people), computed with
@@ -132,8 +134,8 @@ docker compose down -v
 ````text
 data/raw/olist/            raw files (git-ignored)
 docs/                      data_source.md (profiling), erd_design.md (decisions)
-sql/                       01_create_tables.sql, 02_analysis.sql
-src/olist_pipeline/     apply_schema.py, load_data.py, run_queries.py,
+sql/                       00_drop.sql, 01_create_tables.sql, 02_analysis.sql
+src/olist_pipeline/        apply_schema.py, load_data.py, run_queries.py,
                            profile_table.py
 tests/                     test_data_quality.py
 ````
