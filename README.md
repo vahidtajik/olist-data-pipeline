@@ -1,8 +1,11 @@
-# Olist E-Commerce Data Pipeline (PostgreSQL)
+# Olist E-Commerce Data Pipeline (PostgreSQL + MongoDB)
 
 An end-to-end relational data engineering project: raw CSV files go in, a
 validated PostgreSQL database comes out, with data-quality tests and analytical
 SQL on top.
+
+The orders are then copied into MongoDB as one document per order (a derived
+read model), and the two databases are compared on three read use cases.
 
 **Dataset:** Brazilian E-Commerce Public Dataset by Olist (9 CSV files, about
 1.5 million rows in total, mostly in `geolocation`).
@@ -18,6 +21,10 @@ is not redistributed in this repository.
 - A repeatable ETL script that loads 9 tables in dependency order.
 - Automated data-quality tests (pytest) that encode the findings from profiling.
 - Analytical SQL that avoids the traps found in the data.
+- A MongoDB read model: one document per order, built by an idempotent batched
+  migration from PostgreSQL (see `docs/mongodb/`).
+- An experiment comparing PostgreSQL and MongoDB on three read use cases, with
+  the results reported as they came out (`docs/mongodb/sql_vs_mongodb.md`).
 
 ## Architecture
 
@@ -32,6 +39,13 @@ PostgreSQL 17   (schema in sql/01_create_tables.sql)
         |
         +--> tests/test_data_quality.py   (pytest)
         +--> sql/02_analysis.sql          (analytical queries)
+        |
+        +--> src/olist_pipeline/migrate_to_mongo.py   (batched upsert, idempotent)
+                |
+                v
+             MongoDB 8.0   (one document per order, collection olist.orders)
+                |
+                +--> tests/test_mongo_migration.py   (compares with PostgreSQL)
 ````
 
 ## Data model
@@ -89,6 +103,8 @@ renamed columns. Run: `python -m pytest tests -v`
 
 Note: the expected numbers in these tests are calibrated to this exact version of the Olist dataset (the 9 files as downloaded). A different release of the data can fail them on purpose.
 
+Two more test files cover the MongoDB part: `tests/test_mongo_transform.py` (11 unit tests, no database) and `tests/test_mongo_migration.py` (14 tests that compare MongoDB with PostgreSQL; they run only when `MONGO_HOST` is set, so inside Docker). In Docker all 48 tests run. Outside Docker the 14 MongoDB tests are skipped.
+
 ## Sample results (`sql/02_analysis.sql`)
 
 - **Repeat-buyer rate: 3.12%** (2,997 of 96,096 people), computed with
@@ -109,35 +125,43 @@ Requires Docker with the Compose plugin. Raw data files must be in `data/raw/oli
 
 1. Create a `.env` file next to `docker-compose.yml`:
 
-```text
+````text
 DB_NAME=olist
 DB_USER=olist_user
 DB_PASSWORD=choose_a_password
-```
+MONGO_DB=olist
+MONGO_USER=olist_mongo
+MONGO_PASSWORD=choose_a_password
+````
 
-2. Run the whole pipeline with one command (starts PostgreSQL, creates the schema, loads the data, runs the tests and the analytical queries):
+2. Run the whole pipeline with one command (starts PostgreSQL and MongoDB, creates the schema, loads the data, migrates the orders to MongoDB, runs the 48 tests and the analytical queries):
 
-```text
+````text
 docker compose up --build --abort-on-container-exit
-```
+````
 
-3. Running it again is safe: the schema and load steps refuse to run when the tables already contain data, so nothing is deleted by accident. To reload on purpose, run `python src/olist_pipeline/load_data.py --reload` inside the app container.
+3. Running it again is safe: the schema and load steps refuse to run when the tables already contain data, so nothing is deleted by accident. To reload on purpose, run `python src/olist_pipeline/load_data.py --reload` inside the app container. The MongoDB migration is idempotent too: running it again replaces each document with an identical one.
 
-4. To reset everything (deletes the Docker database volume):
+4. To reset everything (deletes the Docker volumes of PostgreSQL and MongoDB):
 
-```text
+````text
 docker compose down -v
-```
+````
 
 ## Project structure
 
 ````text
 data/raw/olist/            raw files (git-ignored)
 docs/                      data_source.md (profiling), erd_design.md (decisions)
+docs/mongodb/              use_case, schema_design, migration_design,
+                           index_results, sql_vs_mongodb
 sql/                       00_drop.sql, 01_create_tables.sql, 02_analysis.sql
 src/olist_pipeline/        apply_schema.py, load_data.py, run_queries.py,
-                           profile_table.py
-tests/                     test_data_quality.py
+                           profile_table.py, mongo_transform.py,
+                           migrate_to_mongo.py, mongo_explain.py,
+                           mongo_aggregations.py, compare_sql_mongo.py
+tests/                     test_data_quality.py, test_mongo_transform.py,
+                           test_mongo_migration.py
 ````
 
 ## Limitations and next steps
@@ -145,3 +169,5 @@ tests/                     test_data_quality.py
 - The load script is not idempotent: run it only on empty tables.
 - No orchestration yet (Airflow is planned).
 - Dataset covers 2016 to 2018 and is not live.
+- The MongoDB migration only upserts: an order deleted later in PostgreSQL stays in MongoDB until the collection is rebuilt.
+- The PostgreSQL vs MongoDB comparison ran on one VM with both databases side by side. It is an experiment, not a benchmark.
