@@ -6,6 +6,7 @@ TIMEOUT_SECONDS = 1800  # per step; the slowest step (load_data) takes a few min
 STEPS = [
     ["src/olist_pipeline/apply_schema.py"],
     ["src/olist_pipeline/load_data.py"],
+    ["src/olist_pipeline/migrate_to_mongo.py"],
     ["-m", "pytest", "tests", "-q"],
     ["src/olist_pipeline/run_queries.py"],
 ]
