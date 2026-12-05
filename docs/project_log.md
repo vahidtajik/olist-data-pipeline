@@ -5,7 +5,7 @@
 - Verified: first run 9 tables, 23 tests passed, identical query results; second run stops on both locks and keeps data intact
 - Package renamed to `olist_pipeline`, DROP statements moved to `sql/00_drop.sql` (run only with `--force`), repo renamed to olist-data-pipeline
 
-## Phase 2 (MongoDB, branch `mongodb`, not merged into main yet)
+## Phase 2 (MongoDB, merged into main)
 - Design docs in `docs/mongodb/`: use_case, schema_design, index_results, sql_vs_mongodb, migration_design
 - MongoDB 8.0.38 as a pinned Docker service with a named volume; pymongo 4.20.2
 - `mongo_transform.py` (pure function, 11 unit tests) and `migrate_to_mongo.py` (keyset batches, upsert, idempotent), 14 migration tests that compare MongoDB with PostgreSQL at run time
@@ -15,6 +15,6 @@
 - Open: one unexplained exit code 137 of the mongo container in an earlier run (not seen in the last two full runs)
 
 ## Pending
-- Update the README for the MongoDB part, then merge `mongodb` into main and re-check the git history for passwords and IPs
-- Resume project section: 9 tables, ~570k rows, 48 tests, one-command Docker run; add MongoDB only after the merge. The repo is private, so no link until it is public
+- Re-check the git history for passwords and IPs once more before the repo is made public
+- Resume project section: 9 tables, ~570k rows, 48 tests, one-command Docker run; MongoDB can now be added (test count is 48). The repo is private, so no link until it is public
 - Make the repo public after phases 2 and 3 are done
