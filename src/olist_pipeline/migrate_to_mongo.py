@@ -16,13 +16,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so "olist_pipeline" imports work as a script
 
-from dotenv import load_dotenv  # noqa: E402
-from pymongo import MongoClient, ReplaceOne  # noqa: E402
-from pymongo.errors import BulkWriteError  # noqa: E402
-from sqlalchemy import bindparam, create_engine, text  # noqa: E402
-from sqlalchemy.engine import URL  # noqa: E402
+from dotenv import load_dotenv
+from pymongo import MongoClient, ReplaceOne
+from pymongo.errors import BulkWriteError
+from sqlalchemy import bindparam, create_engine, text
+from sqlalchemy.engine import URL
 
-from olist_pipeline.mongo_transform import build_order_document  # noqa: E402
+from olist_pipeline.mongo_transform import build_order_document
 
 load_dotenv(override=True)
 log = logging.getLogger("migrate")
@@ -145,7 +145,7 @@ def main() -> int:
                     doc = build_order_document(o, customers[o["customer_id"]], items.get(oid, []),
                                                payments.get(oid, []), reviews.get(oid, []))
                     ops.append(ReplaceOne({"_id": oid}, doc, upsert=True))
-                except Exception as e:  # keep going, count it
+                except Exception as e:  # noqa: BLE001 - counted as failed and logged, run continues
                     total["failed"] += 1
                     log.error("transform failed for order %s: %r", oid, e)
             total["transformed"] += len(ops)

@@ -24,7 +24,7 @@ ORDER_DATE_FIELDS = [
 
 def _missing(v):
     # True for None, NaN and pandas NaT (all of them are != themselves, except None)
-    return v is None or v != v
+    return v is None or v != v  # noqa: PLR0124 - intentional NaN/NaT check
 
 
 def _date(v):

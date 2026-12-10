@@ -17,12 +17,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from dotenv import load_dotenv  # noqa: E402
-from pymongo import MongoClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from dotenv import load_dotenv
+from pymongo import MongoClient
+from sqlalchemy import text
 
-from olist_pipeline.mongo_aggregations import (  # noqa: E402
-    REVENUE_PIPELINE, REVENUE_SQL, mongo_result, pg_connection, pg_result)
+from olist_pipeline.mongo_aggregations import (
+    REVENUE_PIPELINE,
+    REVENUE_SQL,
+    mongo_result,
+    pg_connection,
+    pg_result,
+)
 
 load_dotenv(override=True)
 N_SAMPLE = 200

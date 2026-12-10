@@ -14,7 +14,7 @@ STEPS = [
 for step in STEPS:
     print("\n>>>", " ".join(step), flush=True)
     try:
-        result = subprocess.run([sys.executable, *step], timeout=TIMEOUT_SECONDS)
+        result = subprocess.run([sys.executable, *step], timeout=TIMEOUT_SECONDS, check=False)
     except subprocess.TimeoutExpired:
         print(f"TIMEOUT: step '{' '.join(step)}' exceeded {TIMEOUT_SECONDS} seconds", flush=True)
         sys.exit(124)
