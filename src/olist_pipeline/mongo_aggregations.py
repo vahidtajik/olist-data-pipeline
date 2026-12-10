@@ -13,7 +13,7 @@ from pymongo import MongoClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
-load_dotenv()
+load_dotenv(override=True)
 RUNS = 5
 
 REVENUE_SQL = """

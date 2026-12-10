@@ -24,7 +24,7 @@ from sqlalchemy.engine import URL  # noqa: E402
 
 from olist_pipeline.mongo_transform import build_order_document  # noqa: E402
 
-load_dotenv()
+load_dotenv(override=True)
 log = logging.getLogger("migrate")
 
 SQL_ORDERS = text("SELECT * FROM orders WHERE order_id > :last ORDER BY order_id LIMIT :n")

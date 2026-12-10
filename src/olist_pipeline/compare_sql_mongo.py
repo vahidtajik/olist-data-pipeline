@@ -24,7 +24,7 @@ from sqlalchemy import text  # noqa: E402
 from olist_pipeline.mongo_aggregations import (  # noqa: E402
     REVENUE_PIPELINE, REVENUE_SQL, mongo_result, pg_connection, pg_result)
 
-load_dotenv()
+load_dotenv(override=True)
 N_SAMPLE = 200
 REVENUE_RUNS = 5
 

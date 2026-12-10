@@ -12,7 +12,7 @@ import statistics
 from dotenv import load_dotenv
 from pymongo import MongoClient
 
-load_dotenv()
+load_dotenv(override=True)
 
 INDEXES = {
     "idx_customer_unique_id": "customer.customer_unique_id",

@@ -8,7 +8,7 @@ from pymongo import MongoClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
-load_dotenv()
+load_dotenv(override=True)
 
 SAMPLE_ID = "0008288aa423d2a3f00fcb17cd7d8719"
 

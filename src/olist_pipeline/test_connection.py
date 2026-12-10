@@ -4,7 +4,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
 # 1. Load variables from the .env file
-load_dotenv()
+load_dotenv(override=True)
 
 # 2. Read the settings
 config = {
