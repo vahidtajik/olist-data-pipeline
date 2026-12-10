@@ -167,7 +167,7 @@ tests/                     test_data_quality.py, test_mongo_transform.py,
 ## Limitations and next steps
 
 - The load script is not idempotent: run it only on empty tables.
-- No orchestration yet (Airflow is planned).
+- No orchestration yet. The Data Platform stage (Spark, dbt, Airflow, Kafka) is planned but not built yet: see [docs/platform](docs/platform/README.md).
 - Dataset covers 2016 to 2018 and is not live.
 - The MongoDB migration only upserts: an order deleted later in PostgreSQL stays in MongoDB until the collection is rebuilt.
 - The PostgreSQL vs MongoDB comparison ran on one VM with both databases side by side. It is an experiment, not a benchmark.
