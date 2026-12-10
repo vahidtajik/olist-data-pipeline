@@ -1,5 +1,7 @@
 # Olist E-Commerce Data Pipeline (PostgreSQL + MongoDB)
 
+[![CI](https://github.com/vahidtajik/olist-data-pipeline/actions/workflows/ci.yml/badge.svg?branch=platform)](https://github.com/vahidtajik/olist-data-pipeline/actions/workflows/ci.yml)
+
 An end-to-end relational data engineering project: raw CSV files go in, a
 validated PostgreSQL database comes out, with data-quality tests and analytical
 SQL on top.

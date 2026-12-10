@@ -16,3 +16,8 @@ D5 (lab machine and sizes) is recorded in [environment.md](environment.md).
 
 ## Status
 Stage 0 in progress. Nothing from Spark onward is built yet.
+
+
+## Before merging to main
+- Switch the CI badge in `README.md` from `?branch=platform` to `?branch=main`.
+- Run the full from-scratch Docker run on docker-lab (`down -v`, one-command pipeline) and update the docs where behavior changed.
