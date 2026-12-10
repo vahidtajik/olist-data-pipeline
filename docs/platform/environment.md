@@ -49,3 +49,7 @@ Memory is measured with `docker stats --no-stream` after each stage and added he
 2. If pulls keep failing: pull on a machine with a stable connection, `docker save -o image.tar <image>`, copy with `scp`, then `docker load -i image.tar` on docker-lab.
 3. After each pull, record the image tag, digest and size here.
 4. No real secrets on docker-lab (the mirrors in `daemon.json` are unverified).
+
+## Known issues
+
+- On the Windows host, the variables `DB_PASSWORD`, `DB_PORT`, `DB_USER`, `DB_HOST` and `DB_NAME` are already defined in terminals and their source was not found (not in Windows environment variables, `.bashrc`, `.profile` or `.vscode`; the VS Code Python extension is an unverified guess). Fixed in effect by `load_dotenv(override=True)` in all scripts and tests (verified: 34 passed, 14 skipped on Windows with a wrong `DB_PASSWORD` set; 48 passed in Docker). The source of the variables is still unknown.
