@@ -21,6 +21,7 @@ from dotenv import load_dotenv
 from pymongo import MongoClient
 from sqlalchemy import text
 
+from olist_pipeline.config import MONGO_VARS, require_env
 from olist_pipeline.mongo_aggregations import (
     REVENUE_PIPELINE,
     REVENUE_SQL,
@@ -134,6 +135,7 @@ def main() -> int:
     ap.add_argument("--drop-pg-indexes", action="store_true")
     args = ap.parse_args()
 
+    require_env(*MONGO_VARS)
     client = MongoClient(
         host=os.getenv("MONGO_HOST"), port=int(os.getenv("MONGO_PORT")),
         username=os.getenv("MONGO_USER"), password=os.getenv("MONGO_PASSWORD"),
