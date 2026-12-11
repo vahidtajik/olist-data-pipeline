@@ -110,6 +110,12 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=None, help="only migrate the first N orders (for testing)")
     ap.add_argument("--drop", action="store_true", help="drop the MongoDB collection first")
     args = ap.parse_args()
+    if args.batch_size < 1:
+        ap.error("--batch-size must be >= 1")
+    if args.limit is not None and args.limit < 1:
+        ap.error("--limit must be >= 1")
+    if args.drop and args.limit is not None:
+        ap.error("--drop cannot be combined with --limit (it would leave a partial collection)")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     engine = pg_engine()
