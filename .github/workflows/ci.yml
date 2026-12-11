@@ -38,7 +38,7 @@ jobs:
       - run: pip install -r requirements.txt
       # Only the tests that need no database. The data-quality and migration
       # tests need PostgreSQL/MongoDB and run in the Docker Compose pipeline.
-      - run: python -m pytest tests/test_mongo_transform.py tests/test_migrate_cli.py tests/test_config.py tests/test_migrate_env.py tests/test_migrate_write.py -q
+      - run: python -m pytest tests/test_mongo_transform.py tests/test_migrate_cli.py tests/test_config.py tests/test_migrate_env.py tests/test_migrate_write.py tests/test_ensure_indexes.py -q
 
   docker-build:
     runs-on: ubuntu-latest
