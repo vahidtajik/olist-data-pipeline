@@ -22,6 +22,7 @@ from pymongo.errors import BulkWriteError
 from sqlalchemy import bindparam, create_engine, text
 from sqlalchemy.engine import URL
 
+from olist_pipeline.config import DB_VARS, MONGO_VARS, require_env
 from olist_pipeline.mongo_transform import build_order_document
 
 load_dotenv(override=True)
@@ -46,6 +47,7 @@ SQL_REVIEWS = text("SELECT * FROM order_reviews WHERE order_id IN :ids").bindpar
 
 
 def pg_engine():
+    require_env(*DB_VARS)
     url = URL.create(
         drivername="postgresql+psycopg",
         username=os.getenv("DB_USER"),
@@ -58,6 +60,7 @@ def pg_engine():
 
 
 def mongo_collection():
+    require_env(*MONGO_VARS)
     client = MongoClient(
         host=os.getenv("MONGO_HOST"),
         port=int(os.getenv("MONGO_PORT")),
