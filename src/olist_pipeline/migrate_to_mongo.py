@@ -97,14 +97,20 @@ def fetch_batch(conn, last, n):
     return orders, customers, items, payments, reviews
 
 
-def write(coll, ops):
-    """Returns (inserted, modified, failed)."""
+def write(coll, ops, oids):
+    """Returns (inserted, modified, failed). Logs every failed write."""
     try:
         r = coll.bulk_write(ops, ordered=False)
         return r.upserted_count, r.modified_count, 0
     except BulkWriteError as e:
         d = e.details
-        return d.get("nUpserted", 0), d.get("nModified", 0), len(d.get("writeErrors", []))
+        errors = d.get("writeErrors", [])
+        for err in errors:
+            idx = err.get("index")
+            oid = oids[idx] if isinstance(idx, int) and 0 <= idx < len(oids) else None
+            log.error("bulk write failed: op_index=%s order_id=%s code=%s errmsg=%.200s",
+                      idx, oid, err.get("code"), err.get("errmsg"))
+        return d.get("nUpserted", 0), d.get("nModified", 0), len(errors)
 
 
 def main() -> int:
@@ -148,12 +154,14 @@ def main() -> int:
             total["extracted"] += len(orders)
 
             ops = []
+            oids = []
             for o in orders:
                 oid = o["order_id"]
                 try:
                     doc = build_order_document(o, customers[o["customer_id"]], items.get(oid, []),
                                                payments.get(oid, []), reviews.get(oid, []))
                     ops.append(ReplaceOne({"_id": oid}, doc, upsert=True))
+                    oids.append(oid)
                 except Exception as e:  # noqa: BLE001 - counted as failed and logged, run continues
                     total["failed"] += 1
                     log.error("transform failed for order %s: %r", oid, e)
@@ -161,7 +169,7 @@ def main() -> int:
 
             inserted = modified = failed = 0
             if ops:
-                inserted, modified, failed = write(coll, ops)
+                inserted, modified, failed = write(coll, ops, oids)
             total["inserted"] += inserted
             total["modified"] += modified
             total["failed"] += failed
