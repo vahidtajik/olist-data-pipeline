@@ -60,6 +60,11 @@ def pg_engine():
     return create_engine(url)
 
 
+def snapshot_connection(engine):
+    """One consistent snapshot for the whole extract (REPEATABLE READ, set before the first query)."""
+    return engine.connect().execution_options(isolation_level="REPEATABLE READ")
+
+
 def mongo_collection():
     require_env(*MONGO_VARS)
     client = MongoClient(
@@ -141,7 +146,7 @@ def main() -> int:
     total = {"extracted": 0, "transformed": 0, "inserted": 0, "modified": 0, "failed": 0}
     last, batch_no, t0 = "", 0, time.perf_counter()
 
-    with engine.connect() as conn:
+    with snapshot_connection(engine) as conn:
         while True:
             n = args.batch_size
             if args.limit is not None:
