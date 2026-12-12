@@ -1,6 +1,6 @@
 # SQL vs MongoDB: three read use cases
 
-Question: is one MongoDB document per order better than the normalized PostgreSQL schema for reading orders? Short answer from these measurements: only slightly, for one use case, and only when PostgreSQL is indexed properly. It is not "MongoDB is faster".
+Question: is one MongoDB document per order better than the normalized PostgreSQL schema for reading orders? Short answer from these measurements: no reliable advantage for MongoDB. For the full-order lookup the order of the two engines changed between sessions once both were indexed, PostgreSQL was faster for orders of one customer, and PostgreSQL was faster for monthly revenue in every session. It is not "MongoDB is faster".
 
 ## Environment
 
@@ -48,8 +48,34 @@ These sizes are not directly comparable: the MongoDB collection contains only or
 
 ## Conclusion
 
-- Full order by id: in state A MongoDB looks about 28 times faster, but most of that gap came from a missing PostgreSQL index on `order_reviews(order_id)`. With the index the gap is about 1.4 times (0.68 vs 0.47 ms median). The single document still wins this use case, by a small margin.
+- Full order by id: in state A MongoDB looks far faster (about 28 times in the first session, about 16 times in the second), but most of that gap comes from missing PostgreSQL indexes (first of all on `order_reviews(order_id)`). With indexes in both engines the lookups take about 0.5 to 2 ms and the order changed between sessions (first session: MongoDB 0.47 vs PostgreSQL 0.68 ms; second session: PostgreSQL JOIN 0.56 vs MongoDB 1.21 ms). There is no reliable winner for this use case.
 - Orders of one customer and monthly revenue: PostgreSQL was faster in both states (about 2.7 to 5.6 times for the customer lookup, about 1.8 times for revenue). Why was not investigated.
 - The extra MongoDB indexes did not help monthly revenue (696 vs 770 ms median), and the same pattern appeared in the `explain` experiment (`index_results.md`). This was not investigated.
 
 Limits: one VM, both databases sharing it, default configuration, one client and no concurrency, client-side timing, 200 samples for lookups and only 5 runs for revenue, and caching is only handled by a warm-up pass. This is an experiment, not a benchmark. The honest reading is that the document model removes joins for one access pattern, but costs duplicated data and a copy that needs its own ETL, and it did not beat PostgreSQL elsewhere.
+
+## FIX-7 re-measurement (docker-lab, 2026-12-12)
+
+Both engines were measured in two states in one session, each state once (not a benchmark). State A: no extra indexes (PostgreSQL only has `idx_customers_unique_id` from the schema; MongoDB only `_id_`). State B: PostgreSQL also has `idx_pg_orders_customer_id` and `idx_pg_reviews_order_id`; MongoDB also has `idx_customer_unique_id` and `idx_items_category`. Client wall time per call in ms, median / p95; 200 calls (5 runs for the revenue query).
+
+The PostgreSQL side now has two variants for the full order: one JOIN query that returns flat rows, and 5 queries plus `build_order_document` that returns the same nested document as MongoDB. For all 200 sampled orders the nested document built from PostgreSQL is identical to the stored MongoDB document. Both are built by the same function, so this checks what MongoDB stored, not the transformation itself.
+
+| Scenario | Engine | State A | State B |
+|---|---|---|---|
+| full order by id | PostgreSQL (one JOIN) | 12.06 / 23.78 | 0.56 / 0.79 |
+| full order by id | PostgreSQL (5 queries + Python build) | 13.94 / 15.18 | 1.97 / 2.39 |
+| full order by id | MongoDB (find _id) | 0.76 / 3.53 | 1.21 / 1.85 |
+| orders of one customer | PostgreSQL | 15.12 / 18.26 | 0.43 / 1.53 |
+| orders of one customer | MongoDB | 90.48 / 159.54 | 1.12 / 1.82 |
+| monthly revenue | PostgreSQL | 541.83 / 642.88 | 532.87 / 563.85 |
+| monthly revenue | MongoDB | 694.38 / 758.79 | 987.71 / 1005.59 |
+
+Sizes: PostgreSQL (7 tables with indexes) 121.5 MB in state A and 132.7 MB in state B; MongoDB `orders` dataSize 108.7 MB, storageSize 50.7 MB, index size 4.6 MB in state A and 8.9 MB in state B.
+
+What the numbers support:
+- Indexes matter far more than the choice of engine: the PostgreSQL full-order lookup went from 12 to 0.56 ms and the customer-orders lookup from 15 to 0.43 ms; the MongoDB customer lookup went from 90 to 1.12 ms.
+- Run-to-run noise is large. The MongoDB `_id` lookup (same plan in both states) took 0.76 and then 1.21 ms, and the MongoDB revenue aggregation (it uses no index) took 694 and then 988 ms. Differences of that size are not evidence.
+- For the full order with indexes in both engines there is no reliable winner (JOIN 0.56, MongoDB 1.21, 5 queries 1.97 ms). An earlier session recorded in this document had the opposite order, so the order changes between sessions.
+- Monthly revenue was faster in PostgreSQL in every session so far (542 vs 694 and 533 vs 988 here; 380 vs 696 and 429 vs 770 earlier). The direction was stable, the ratio was not (about 1.3x to 1.9x).
+
+Not measured: the effect of the indexes on write and migration time. A fair comparison of the full-order lookup would alternate the states several times.
