@@ -29,6 +29,7 @@ from olist_pipeline.mongo_aggregations import (
     pg_connection,
     pg_result,
 )
+from olist_pipeline.pg_nested import pg_nested_order
 
 load_dotenv(override=True)
 N_SAMPLE = 200
@@ -161,6 +162,10 @@ def main() -> int:
                     and len({r["review_id"] for r in rows} - {None}) == len(doc["reviews"]))
             bad += 0 if same else 1
         print(f"\ncheck full order: {len(order_ids) - bad}/{len(order_ids)} orders match")
+        same = sum(
+            1 for oid in order_ids if pg_nested_order(conn, oid) == coll.find_one({"_id": oid})
+        )
+        print(f"check nested document: {same}/{len(order_ids)} orders identical")
         bad2 = 0
         for u in customer_ids:
             pg_ids = [r[0] for r in conn.execute(CUSTOMER_ORDERS_SQL, {"u": u})]
@@ -179,6 +184,10 @@ def main() -> int:
         print("|---|---|---|---|---|")
         row("full order by id", "PostgreSQL (one JOIN query)", len(order_ids),
             measure(lambda oid: conn.execute(FULL_ORDER_SQL, {"oid": oid}).fetchall(), order_ids))
+        if same == len(order_ids):
+            row(
+                "full order by id", "PostgreSQL (5 queries + Python build)", len(order_ids),
+                measure(lambda oid: pg_nested_order(conn, oid), order_ids))
         row("full order by id", "MongoDB (find _id)", len(order_ids),
             measure(lambda oid: coll.find_one({"_id": oid}), order_ids))
         row("orders of one customer", "PostgreSQL", len(customer_ids),
