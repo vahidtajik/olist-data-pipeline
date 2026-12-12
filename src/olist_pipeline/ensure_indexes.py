@@ -17,8 +17,8 @@ CANDIDATES = {
     "idx_customer_unique_id": "customer.customer_unique_id",
     "idx_items_category": "items.product_category",
 }
-# Only indexes whose benefit was measured. idx_items_category is still being measured.
-PERMANENT = ["idx_customer_unique_id"]
+# Only indexes whose benefit was measured (docs/mongodb/index_results.md).
+PERMANENT = ["idx_customer_unique_id", "idx_items_category"]
 
 
 def ensure_indexes(coll, names):

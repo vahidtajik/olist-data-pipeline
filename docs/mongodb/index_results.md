@@ -29,3 +29,32 @@ Observations:
 - Both aggregations return exactly the PostgreSQL results.
 - The `order_status` index examined fewer documents for monthly revenue but the query was slower (993 ms vs 791 ms), the same pattern as the `delivered` find above. The cause was not investigated.
 - The payments aggregation reads every document with or without indexes. The 341 vs 355 ms difference is small enough to be noise with 5 runs on one VM.
+
+## FIX-4 re-measurement (docker-lab, 2026-12-11)
+
+Same 99,441 documents, three index states. Each explain row is the median of 5 server-side runs; each state was measured once (not a benchmark).
+
+| Query | no extra index | + idx_customer_unique_id | + idx_items_category |
+|---|---|---|---|
+| customer_unique_id lookup | COLLSCAN, 99,441 docs, 144 ms | IXSCAN, 1 doc, 0 ms | IXSCAN, 1 doc, 0 ms |
+| items.product_category = garden_tools | COLLSCAN, 99,441 docs, 238 ms | COLLSCAN, 190 ms | IXSCAN, 3,518 docs, 10 ms |
+
+Aggregations (client wall time, median of 5 runs). Every state examined all 99,441 documents with 0 index keys, so neither index is used by them.
+
+| Run | monthly revenue | payments by type |
+|---|---|---|
+| no extra index (first run) | 1220 ms | 339 ms |
+| no extra index (second run) | 683 ms | 318 ms |
+| + idx_customer_unique_id | 1439 ms | 409 ms |
+| + both indexes | 694 ms | 322 ms |
+
+Reading the numbers:
+- The two indexed queries change plan (COLLSCAN to IXSCAN) and examine far fewer documents. This is larger than the noise.
+- Noise is large: the same plan gave 238 vs 190 ms, and the same state gave 1220 vs 683 ms. The cause of the variation was not investigated. Differences below about 2x in the aggregations are not evidence.
+- The 1439 ms run cannot be blamed on idx_customer_unique_id, because the run that also had it plus the second index took 694 ms.
+
+Decision: idx_customer_unique_id and idx_items_category are created by `ensure_indexes.py`.
+
+Not measured: index sizes and the effect on migration write time.
+
+idx_order_status was not re-tested here. The earlier result (the delivered query slower with it) came from single runs, and the noise above shows such differences can appear without any index change. It stays excluded as a precaution, not as an established measurement. A fair test would alternate with and without it several times.
