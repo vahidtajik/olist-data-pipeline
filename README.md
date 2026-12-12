@@ -105,7 +105,7 @@ renamed columns. Run: `python -m pytest tests -v`
 
 Note: the expected numbers in these tests are calibrated to this exact version of the Olist dataset (the 9 files as downloaded). A different release of the data can fail them on purpose.
 
-Two more test files cover the MongoDB part: `tests/test_mongo_transform.py` (11 unit tests, no database) and `tests/test_mongo_migration.py` (14 tests that compare MongoDB with PostgreSQL; they run only when `MONGO_HOST` is set, so inside Docker). In Docker all 48 tests run. Outside Docker the 14 MongoDB tests are skipped.
+Further test files cover the MongoDB part and the hardening of the migration: `tests/test_mongo_transform.py` (11 unit tests, no database), `tests/test_mongo_migration.py` (16 tests; 15 of them compare MongoDB with PostgreSQL, including a field-by-field comparison of 1,000 sampled orders against raw SQL, and run only when `MONGO_HOST` is set), and small tests for the command-line arguments, required environment variables, bulk-write error logging, indexes, the schema validator and the read snapshot. In Docker all 67 tests run. Outside Docker, without MongoDB, 17 of them are skipped. In CI (GitHub Actions) only tests that need no database run.
 
 ## Sample results (`sql/02_analysis.sql`)
 
@@ -136,7 +136,7 @@ MONGO_USER=olist_mongo
 MONGO_PASSWORD=choose_a_password
 ````
 
-2. Run the whole pipeline with one command (starts PostgreSQL and MongoDB, creates the schema, loads the data, migrates the orders to MongoDB, runs the 48 tests and the analytical queries):
+2. Run the whole pipeline with one command (starts PostgreSQL and MongoDB, creates the schema, loads the data, migrates the orders to MongoDB, creates the two measured MongoDB indexes, runs the 67 tests and the analytical queries):
 
 ````text
 docker compose up --build --abort-on-container-exit
@@ -173,3 +173,6 @@ tests/                     test_data_quality.py, test_mongo_transform.py,
 - Dataset covers 2016 to 2018 and is not live.
 - The MongoDB migration only upserts: an order deleted later in PostgreSQL stays in MongoDB until the collection is rebuilt.
 - The PostgreSQL vs MongoDB comparison ran on one VM with both databases side by side. It is an experiment, not a benchmark.
+- A changed order reaches MongoDB only by rerunning the whole migration (about a minute here). There is no checkpoint, resume or incremental sync yet.
+- The extract is read in one REPEATABLE READ snapshot, but this was checked only by asking PostgreSQL for the isolation level, not by writing to the database during a migration.
+- The two permanent MongoDB indexes were measured for read queries on one VM; their effect on write time was not measured.
