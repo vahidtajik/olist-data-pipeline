@@ -159,11 +159,19 @@ docs/mongodb/              use_case, schema_design, migration_design,
                            index_results, sql_vs_mongodb
 sql/                       00_drop.sql, 01_create_tables.sql, 02_analysis.sql
 src/olist_pipeline/        apply_schema.py, load_data.py, run_queries.py,
-                           profile_table.py, mongo_transform.py,
-                           migrate_to_mongo.py, mongo_explain.py,
-                           mongo_aggregations.py, compare_sql_mongo.py
+                           profile_table.py, config.py, mongo_transform.py,
+                           mongo_schema.py, migrate_to_mongo.py,
+                           ensure_indexes.py, mongo_explain.py,
+                           mongo_aggregations.py, compare_sql_mongo.py,
+                           pg_nested.py
 tests/                     test_data_quality.py, test_mongo_transform.py,
-                           test_mongo_migration.py
+                           test_mongo_migration.py, test_migrate_cli.py,
+                           test_migrate_env.py, test_migrate_write.py,
+                           test_migrate_snapshot.py, test_config.py,
+                           test_ensure_indexes.py, test_mongo_schema.py
+.github/workflows/         ci.yml (GitHub Actions: lint, tests without a database, docker build)
+ruff.toml, requirements-dev.txt   lint configuration and the pinned linter
+docs/platform/             plan for the next stage (ADRs, environment); nothing from it is built yet
 ````
 
 ## Limitations and next steps
