@@ -23,6 +23,7 @@ from sqlalchemy import bindparam, create_engine, text
 from sqlalchemy.engine import URL
 
 from olist_pipeline.config import DB_VARS, MONGO_VARS, require_env
+from olist_pipeline.mongo_schema import apply_validator
 from olist_pipeline.mongo_transform import build_order_document
 
 load_dotenv(override=True)
@@ -134,6 +135,8 @@ def main() -> int:
     if args.drop:
         log.warning("--drop: dropping MongoDB collection %s", coll.full_name)
         coll.drop()
+
+    apply_validator(coll.database, coll.name)
 
     total = {"extracted": 0, "transformed": 0, "inserted": 0, "modified": 0, "failed": 0}
     last, batch_no, t0 = "", 0, time.perf_counter()
