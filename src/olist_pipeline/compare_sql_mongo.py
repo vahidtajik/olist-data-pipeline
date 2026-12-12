@@ -35,7 +35,6 @@ N_SAMPLE = 200
 REVENUE_RUNS = 5
 
 PG_INDEXES = {
-    "idx_pg_customers_unique_id": "CREATE INDEX IF NOT EXISTS idx_pg_customers_unique_id ON customers (customer_unique_id)",
     "idx_pg_orders_customer_id": "CREATE INDEX IF NOT EXISTS idx_pg_orders_customer_id ON orders (customer_id)",
     "idx_pg_reviews_order_id": "CREATE INDEX IF NOT EXISTS idx_pg_reviews_order_id ON order_reviews (order_id)",
 }
