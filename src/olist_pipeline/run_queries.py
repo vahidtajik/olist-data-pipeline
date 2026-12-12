@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -7,7 +8,11 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
-load_dotenv()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from olist_pipeline.config import DB_VARS, require_env
+
+load_dotenv(override=True)
+require_env(*DB_VARS)
 url = URL.create(
     drivername="postgresql+psycopg",
     username=os.getenv("DB_USER"),

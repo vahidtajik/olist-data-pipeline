@@ -7,6 +7,7 @@ STEPS = [
     ["src/olist_pipeline/apply_schema.py"],
     ["src/olist_pipeline/load_data.py"],
     ["src/olist_pipeline/migrate_to_mongo.py"],
+    ["src/olist_pipeline/ensure_indexes.py"],
     ["-m", "pytest", "tests", "-q"],
     ["src/olist_pipeline/run_queries.py"],
 ]
@@ -14,7 +15,7 @@ STEPS = [
 for step in STEPS:
     print("\n>>>", " ".join(step), flush=True)
     try:
-        result = subprocess.run([sys.executable, *step], timeout=TIMEOUT_SECONDS)
+        result = subprocess.run([sys.executable, *step], timeout=TIMEOUT_SECONDS, check=False)
     except subprocess.TimeoutExpired:
         print(f"TIMEOUT: step '{' '.join(step)}' exceeded {TIMEOUT_SECONDS} seconds", flush=True)
         sys.exit(124)

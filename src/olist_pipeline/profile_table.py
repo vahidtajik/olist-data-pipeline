@@ -1,6 +1,8 @@
-from pathlib import Path
 import sys
+from pathlib import Path
+
 import pandas as pd
+
 
 def profile(file_name: str, key: str) -> None:
     df = pd.read_csv(Path("data/raw/olist") / file_name)

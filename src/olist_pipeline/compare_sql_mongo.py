@@ -17,19 +17,25 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from dotenv import load_dotenv  # noqa: E402
-from pymongo import MongoClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from dotenv import load_dotenv
+from pymongo import MongoClient
+from sqlalchemy import text
 
-from olist_pipeline.mongo_aggregations import (  # noqa: E402
-    REVENUE_PIPELINE, REVENUE_SQL, mongo_result, pg_connection, pg_result)
+from olist_pipeline.config import MONGO_VARS, require_env
+from olist_pipeline.mongo_aggregations import (
+    REVENUE_PIPELINE,
+    REVENUE_SQL,
+    mongo_result,
+    pg_connection,
+    pg_result,
+)
+from olist_pipeline.pg_nested import pg_nested_order
 
-load_dotenv()
+load_dotenv(override=True)
 N_SAMPLE = 200
 REVENUE_RUNS = 5
 
 PG_INDEXES = {
-    "idx_pg_customers_unique_id": "CREATE INDEX IF NOT EXISTS idx_pg_customers_unique_id ON customers (customer_unique_id)",
     "idx_pg_orders_customer_id": "CREATE INDEX IF NOT EXISTS idx_pg_orders_customer_id ON orders (customer_id)",
     "idx_pg_reviews_order_id": "CREATE INDEX IF NOT EXISTS idx_pg_reviews_order_id ON order_reviews (order_id)",
 }
@@ -129,6 +135,7 @@ def main() -> int:
     ap.add_argument("--drop-pg-indexes", action="store_true")
     args = ap.parse_args()
 
+    require_env(*MONGO_VARS)
     client = MongoClient(
         host=os.getenv("MONGO_HOST"), port=int(os.getenv("MONGO_PORT")),
         username=os.getenv("MONGO_USER"), password=os.getenv("MONGO_PASSWORD"),
@@ -155,6 +162,10 @@ def main() -> int:
                     and len({r["review_id"] for r in rows} - {None}) == len(doc["reviews"]))
             bad += 0 if same else 1
         print(f"\ncheck full order: {len(order_ids) - bad}/{len(order_ids)} orders match")
+        same = sum(
+            1 for oid in order_ids if pg_nested_order(conn, oid) == coll.find_one({"_id": oid})
+        )
+        print(f"check nested document: {same}/{len(order_ids)} orders identical")
         bad2 = 0
         for u in customer_ids:
             pg_ids = [r[0] for r in conn.execute(CUSTOMER_ORDERS_SQL, {"u": u})]
@@ -173,6 +184,10 @@ def main() -> int:
         print("|---|---|---|---|---|")
         row("full order by id", "PostgreSQL (one JOIN query)", len(order_ids),
             measure(lambda oid: conn.execute(FULL_ORDER_SQL, {"oid": oid}).fetchall(), order_ids))
+        if same == len(order_ids):
+            row(
+                "full order by id", "PostgreSQL (5 queries + Python build)", len(order_ids),
+                measure(lambda oid: pg_nested_order(conn, oid), order_ids))
         row("full order by id", "MongoDB (find _id)", len(order_ids),
             measure(lambda oid: coll.find_one({"_id": oid}), order_ids))
         row("orders of one customer", "PostgreSQL", len(customer_ids),

@@ -8,11 +8,16 @@ Usage (inside Docker):
 import argparse
 import os
 import statistics
+import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
 from pymongo import MongoClient
 
-load_dotenv()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from olist_pipeline.config import MONGO_VARS, require_env
+
+load_dotenv(override=True)
 
 INDEXES = {
     "idx_customer_unique_id": "customer.customer_unique_id",
@@ -66,6 +71,7 @@ def main():
     ap.add_argument("--drop-indexes", action="store_true")
     args = ap.parse_args()
 
+    require_env(*MONGO_VARS)
     client = MongoClient(
         host=os.getenv("MONGO_HOST"), port=int(os.getenv("MONGO_PORT")),
         username=os.getenv("MONGO_USER"), password=os.getenv("MONGO_PASSWORD"),

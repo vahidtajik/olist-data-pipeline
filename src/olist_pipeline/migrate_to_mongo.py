@@ -16,15 +16,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so "olist_pipeline" imports work as a script
 
-from dotenv import load_dotenv  # noqa: E402
-from pymongo import MongoClient, ReplaceOne  # noqa: E402
-from pymongo.errors import BulkWriteError  # noqa: E402
-from sqlalchemy import bindparam, create_engine, text  # noqa: E402
-from sqlalchemy.engine import URL  # noqa: E402
+from dotenv import load_dotenv
+from pymongo import MongoClient, ReplaceOne
+from pymongo.errors import BulkWriteError
+from sqlalchemy import bindparam, create_engine, text
+from sqlalchemy.engine import URL
 
-from olist_pipeline.mongo_transform import build_order_document  # noqa: E402
+from olist_pipeline.config import DB_VARS, MONGO_VARS, require_env
+from olist_pipeline.mongo_schema import apply_validator
+from olist_pipeline.mongo_transform import build_order_document
 
-load_dotenv()
+load_dotenv(override=True)
 log = logging.getLogger("migrate")
 
 SQL_ORDERS = text("SELECT * FROM orders WHERE order_id > :last ORDER BY order_id LIMIT :n")
@@ -46,6 +48,7 @@ SQL_REVIEWS = text("SELECT * FROM order_reviews WHERE order_id IN :ids").bindpar
 
 
 def pg_engine():
+    require_env(*DB_VARS)
     url = URL.create(
         drivername="postgresql+psycopg",
         username=os.getenv("DB_USER"),
@@ -57,7 +60,13 @@ def pg_engine():
     return create_engine(url)
 
 
+def snapshot_connection(engine):
+    """One consistent snapshot for the whole extract (REPEATABLE READ, set before the first query)."""
+    return engine.connect().execution_options(isolation_level="REPEATABLE READ")
+
+
 def mongo_collection():
+    require_env(*MONGO_VARS)
     client = MongoClient(
         host=os.getenv("MONGO_HOST"),
         port=int(os.getenv("MONGO_PORT")),
@@ -94,14 +103,20 @@ def fetch_batch(conn, last, n):
     return orders, customers, items, payments, reviews
 
 
-def write(coll, ops):
-    """Returns (inserted, modified, failed)."""
+def write(coll, ops, oids):
+    """Returns (inserted, modified, failed). Logs every failed write."""
     try:
         r = coll.bulk_write(ops, ordered=False)
         return r.upserted_count, r.modified_count, 0
     except BulkWriteError as e:
         d = e.details
-        return d.get("nUpserted", 0), d.get("nModified", 0), len(d.get("writeErrors", []))
+        errors = d.get("writeErrors", [])
+        for err in errors:
+            idx = err.get("index")
+            oid = oids[idx] if isinstance(idx, int) and 0 <= idx < len(oids) else None
+            log.error("bulk write failed: op_index=%s order_id=%s code=%s errmsg=%.200s",
+                      idx, oid, err.get("code"), err.get("errmsg"))
+        return d.get("nUpserted", 0), d.get("nModified", 0), len(errors)
 
 
 def main() -> int:
@@ -110,6 +125,12 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=None, help="only migrate the first N orders (for testing)")
     ap.add_argument("--drop", action="store_true", help="drop the MongoDB collection first")
     args = ap.parse_args()
+    if args.batch_size < 1:
+        ap.error("--batch-size must be >= 1")
+    if args.limit is not None and args.limit < 1:
+        ap.error("--limit must be >= 1")
+    if args.drop and args.limit is not None:
+        ap.error("--drop cannot be combined with --limit (it would leave a partial collection)")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     engine = pg_engine()
@@ -120,10 +141,12 @@ def main() -> int:
         log.warning("--drop: dropping MongoDB collection %s", coll.full_name)
         coll.drop()
 
+    apply_validator(coll.database, coll.name)
+
     total = {"extracted": 0, "transformed": 0, "inserted": 0, "modified": 0, "failed": 0}
     last, batch_no, t0 = "", 0, time.perf_counter()
 
-    with engine.connect() as conn:
+    with snapshot_connection(engine) as conn:
         while True:
             n = args.batch_size
             if args.limit is not None:
@@ -139,20 +162,22 @@ def main() -> int:
             total["extracted"] += len(orders)
 
             ops = []
+            oids = []
             for o in orders:
                 oid = o["order_id"]
                 try:
                     doc = build_order_document(o, customers[o["customer_id"]], items.get(oid, []),
                                                payments.get(oid, []), reviews.get(oid, []))
                     ops.append(ReplaceOne({"_id": oid}, doc, upsert=True))
-                except Exception as e:  # keep going, count it
+                    oids.append(oid)
+                except Exception as e:  # noqa: BLE001 - counted as failed and logged, run continues
                     total["failed"] += 1
                     log.error("transform failed for order %s: %r", oid, e)
             total["transformed"] += len(ops)
 
             inserted = modified = failed = 0
             if ops:
-                inserted, modified, failed = write(coll, ops)
+                inserted, modified, failed = write(coll, ops, oids)
             total["inserted"] += inserted
             total["modified"] += modified
             total["failed"] += failed

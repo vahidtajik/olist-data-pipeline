@@ -99,39 +99,19 @@ Not copied on purpose: geolocation, product dimensions and weight (not needed fo
 - **Order inside arrays:** items by `order_item_id`, payments by `payment_sequential`, reviews by `review_creation_date` then `review_id`. A fixed order makes re-runs and tests deterministic.
 - **Snapshot:** product and seller data are copied at ETL time (see `use_case.md`, Limitations).
 
-## Optional validation
+## Validation
 
-A `$jsonSchema` validator can reject malformed documents. It is optional and will be decided when the collection is created. A minimal version:
+A `$jsonSchema` validator is applied by `migrate_to_mongo.py` on every run (`src/olist_pipeline/mongo_schema.py`): `create_collection` when the collection is new, `collMod` when it already exists. It uses `validationAction: error`, so an invalid document is rejected and appears as a write error in the migration log.
 
-```json
-{
-  "$jsonSchema": {
-    "bsonType": "object",
-    "required": ["_id", "order_status", "customer", "items", "payments", "reviews"],
-    "properties": {
-      "_id": {"bsonType": "string"},
-      "order_status": {"bsonType": "string"},
-      "customer": {"bsonType": "object", "required": ["customer_id", "customer_unique_id"]},
-      "items": {
-        "bsonType": "array",
-        "items": {
-          "bsonType": "object",
-          "required": ["order_item_id", "product_id", "seller_id", "price", "freight_value"],
-          "properties": {
-            "price": {"bsonType": "decimal"},
-            "freight_value": {"bsonType": "decimal"}
-          }
-        }
-      },
-      "payments": {
-        "bsonType": "array",
-        "items": {"bsonType": "object", "properties": {"payment_value": {"bsonType": "decimal"}}}
-      },
-      "reviews": {
-        "bsonType": "array",
-        "items": {"bsonType": "object", "properties": {"review_score": {"bsonType": ["int", "long"]}}}
-      }
-    }
-  }
-}
+It checks:
+- required keys: `_id`, `order_status`, `customer` (with `customer_id`, `customer_unique_id`), `items`, `payments`, `reviews`;
+- money (`price`, `freight_value`, `payment_value`) is `decimal`, never float;
+- `order_item_id` and `review_score` are integers;
+- optional order dates, item and review dates, seller city and state, and review comments may be `null`.
+
+It deliberately does not check allowed values (for example the set of order statuses), string lengths or zip-code format: PostgreSQL already enforces those, and a stricter schema risks rejecting real documents.
+
+Verified on docker-lab on 2026-12-12: a full migration with `--drop` inserted 99,441 documents with `failed=0` while the validator was active, and a test on a temporary collection checks that a float price and a missing `items` key are rejected.
+
+Limit (from MongoDB's documented behavior, not tested here): changing the validator with `collMod` applies to later inserts and updates; documents already in the collection are not re-checked.
 ```

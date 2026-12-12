@@ -3,12 +3,13 @@ from datetime import datetime
 from decimal import Decimal
 
 import pytest
+from bson.decimal128 import Decimal128
 from dotenv import load_dotenv
 from pymongo import MongoClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import bindparam, create_engine, text
 from sqlalchemy.engine import URL
 
-load_dotenv()
+load_dotenv(override=True)
 
 SAMPLE_ID = "0008288aa423d2a3f00fcb17cd7d8719"
 
@@ -143,3 +144,142 @@ def test_spot_check_sample_order(orders):
     assert d["payments"][0]["payment_value"].to_decimal() == Decimal("126.54")
     assert d["reviews"][0]["review_score"] == 5
     assert d["reviews"][0]["review_comment_title"] is None
+
+SAMPLE_N = 1000
+ORDER_DATE_COLS = [
+    "order_purchase_timestamp",
+    "order_approved_at",
+    "order_delivered_carrier_date",
+    "order_delivered_customer_date",
+    "order_estimated_delivery_date",
+]
+
+SQL_SAMPLE = text("SELECT order_id FROM orders ORDER BY md5(order_id) LIMIT :n")
+SQL_RAW_ORDERS = text(
+    "SELECT order_id, order_status, customer_id, " + ", ".join(ORDER_DATE_COLS)
+    + " FROM orders WHERE order_id IN :ids"
+).bindparams(bindparam("ids", expanding=True))
+SQL_RAW_CUSTOMERS = text(
+    "SELECT customer_id, customer_unique_id, customer_zip_code_prefix, customer_city, customer_state "
+    "FROM customers WHERE customer_id IN :ids"
+).bindparams(bindparam("ids", expanding=True))
+SQL_RAW_ITEMS = text("""
+    SELECT oi.order_id, oi.order_item_id, oi.product_id, oi.seller_id, oi.shipping_limit_date,
+           oi.price, oi.freight_value,
+           COALESCE(t.product_category_name_english, p.product_category_name, 'unknown') AS product_category,
+           s.seller_city, s.seller_state
+    FROM order_items oi
+    LEFT JOIN products p ON p.product_id = oi.product_id
+    LEFT JOIN product_category_name_translation t ON t.product_category_name = p.product_category_name
+    LEFT JOIN sellers s ON s.seller_id = oi.seller_id
+    WHERE oi.order_id IN :ids
+    ORDER BY oi.order_id, oi.order_item_id
+""").bindparams(bindparam("ids", expanding=True))
+SQL_RAW_PAYMENTS = text(
+    "SELECT order_id, payment_sequential, payment_type, payment_installments, payment_value "
+    "FROM order_payments WHERE order_id IN :ids ORDER BY order_id, payment_sequential"
+).bindparams(bindparam("ids", expanding=True))
+SQL_RAW_REVIEWS = text(
+    "SELECT order_id, review_id, review_score, review_comment_title, review_comment_message, "
+    "review_creation_date, review_answer_timestamp "
+    "FROM order_reviews WHERE order_id IN :ids ORDER BY order_id, review_creation_date, review_id"
+).bindparams(bindparam("ids", expanding=True))
+
+
+def _group_by_order(result):
+    grouped = {}
+    for r in result:
+        row = dict(r._mapping)
+        grouped.setdefault(row.pop("order_id"), []).append(row)
+    return grouped
+
+
+def expected_documents(pg, ids):
+    """Expected documents built from raw SQL rows only (never from build_order_document)."""
+    order_rows = [dict(r._mapping) for r in pg.execute(SQL_RAW_ORDERS, {"ids": ids})]
+    customer_ids = list({o["customer_id"] for o in order_rows})
+    customers = {
+        c["customer_id"]: c
+        for c in (dict(r._mapping) for r in pg.execute(SQL_RAW_CUSTOMERS, {"ids": customer_ids}))
+    }
+    items = _group_by_order(pg.execute(SQL_RAW_ITEMS, {"ids": ids}))
+    payments = _group_by_order(pg.execute(SQL_RAW_PAYMENTS, {"ids": ids}))
+    reviews = _group_by_order(pg.execute(SQL_RAW_REVIEWS, {"ids": ids}))
+    expected = {}
+    for o in order_rows:
+        oid = o["order_id"]
+        c = customers[o["customer_id"]]
+        doc = {"order_status": o["order_status"]}
+        for col in ORDER_DATE_COLS:
+            doc[col] = o[col]
+        doc["customer"] = {
+            "customer_id": c["customer_id"],
+            "customer_unique_id": c["customer_unique_id"],
+            "zip_code_prefix": c["customer_zip_code_prefix"],
+            "city": c["customer_city"],
+            "state": c["customer_state"],
+        }
+        doc["items"] = items.get(oid, [])
+        doc["payments"] = payments.get(oid, [])
+        doc["reviews"] = reviews.get(oid, [])
+        expected[oid] = doc
+    return expected
+
+
+def normalize(value):
+    if isinstance(value, Decimal128):
+        return value.to_decimal()
+    if isinstance(value, dict):
+        return {k: normalize(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [normalize(v) for v in value]
+    return value
+
+
+def first_difference(expected, actual, path=""):
+    """Return a text describing the first difference, or None if equal (types included)."""
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        for key in sorted(set(expected) | set(actual)):
+            if key not in expected or key not in actual:
+                return f"{path}/{key}: key missing on one side"
+            found = first_difference(expected[key], actual[key], f"{path}/{key}")
+            if found:
+                return found
+        return None
+    if isinstance(expected, list) and isinstance(actual, list):
+        if len(expected) != len(actual):
+            return f"{path}: length {len(expected)} (SQL) vs {len(actual)} (Mongo)"
+        for i, (e, a) in enumerate(zip(expected, actual)):
+            found = first_difference(e, a, f"{path}[{i}]")
+            if found:
+                return found
+        return None
+    if expected != actual or type(expected) is not type(actual):
+        return f"{path}: SQL {expected!r} vs Mongo {actual!r}"
+    return None
+
+
+def test_first_difference_reports_value_type_length_and_key_changes():
+    base = {"a": [{"x": Decimal("1.00")}], "b": None}
+    assert first_difference(base, {"a": [{"x": Decimal("1.00")}], "b": None}) is None
+    assert "/a[0]/x" in first_difference(base, {"a": [{"x": Decimal("1.01")}], "b": None})
+    assert "/a[0]/x" in first_difference(base, {"a": [{"x": 1.0}], "b": None})
+    assert "length" in first_difference(base, {"a": [], "b": None})
+    assert "key missing" in first_difference(base, {"a": base["a"]})
+
+
+def test_sampled_orders_match_raw_sql_field_by_field(pg, orders):
+    ids = [r[0] for r in pg.execute(SQL_SAMPLE, {"n": SAMPLE_N})]
+    assert len(ids) == SAMPLE_N
+    expected = expected_documents(pg, ids)
+    actual = {
+        d["_id"]: normalize({k: v for k, v in d.items() if k != "_id"})
+        for d in orders.find({"_id": {"$in": ids}})
+    }
+    assert set(actual) == set(ids)
+    problems = []
+    for oid in ids:
+        found = first_difference(expected[oid], actual[oid])
+        if found:
+            problems.append(f"{oid}{found}")
+    assert not problems, f"{len(problems)} of {len(ids)} orders differ; first: {problems[:5]}"

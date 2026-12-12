@@ -1,5 +1,7 @@
 # Olist E-Commerce Data Pipeline (PostgreSQL + MongoDB)
 
+[![CI](https://github.com/vahidtajik/olist-data-pipeline/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vahidtajik/olist-data-pipeline/actions/workflows/ci.yml)
+
 An end-to-end relational data engineering project: raw CSV files go in, a
 validated PostgreSQL database comes out, with data-quality tests and analytical
 SQL on top.
@@ -103,7 +105,7 @@ renamed columns. Run: `python -m pytest tests -v`
 
 Note: the expected numbers in these tests are calibrated to this exact version of the Olist dataset (the 9 files as downloaded). A different release of the data can fail them on purpose.
 
-Two more test files cover the MongoDB part: `tests/test_mongo_transform.py` (11 unit tests, no database) and `tests/test_mongo_migration.py` (14 tests that compare MongoDB with PostgreSQL; they run only when `MONGO_HOST` is set, so inside Docker). In Docker all 48 tests run. Outside Docker the 14 MongoDB tests are skipped.
+Further test files cover the MongoDB part and the hardening of the migration: `tests/test_mongo_transform.py` (11 unit tests, no database), `tests/test_mongo_migration.py` (16 tests; 15 of them compare MongoDB with PostgreSQL, including a field-by-field comparison of 1,000 sampled orders against raw SQL, and run only when `MONGO_HOST` is set), and small tests for the command-line arguments, required environment variables, bulk-write error logging, indexes, the schema validator and the read snapshot. In Docker all 67 tests run. Outside Docker, without MongoDB, 17 of them are skipped. In CI (GitHub Actions) only tests that need no database run.
 
 ## Sample results (`sql/02_analysis.sql`)
 
@@ -134,7 +136,7 @@ MONGO_USER=olist_mongo
 MONGO_PASSWORD=choose_a_password
 ````
 
-2. Run the whole pipeline with one command (starts PostgreSQL and MongoDB, creates the schema, loads the data, migrates the orders to MongoDB, runs the 48 tests and the analytical queries):
+2. Run the whole pipeline with one command (starts PostgreSQL and MongoDB, creates the schema, loads the data, migrates the orders to MongoDB, creates the two measured MongoDB indexes, runs the 67 tests and the analytical queries):
 
 ````text
 docker compose up --build --abort-on-container-exit
@@ -157,17 +159,28 @@ docs/mongodb/              use_case, schema_design, migration_design,
                            index_results, sql_vs_mongodb
 sql/                       00_drop.sql, 01_create_tables.sql, 02_analysis.sql
 src/olist_pipeline/        apply_schema.py, load_data.py, run_queries.py,
-                           profile_table.py, mongo_transform.py,
-                           migrate_to_mongo.py, mongo_explain.py,
-                           mongo_aggregations.py, compare_sql_mongo.py
+                           profile_table.py, config.py, mongo_transform.py,
+                           mongo_schema.py, migrate_to_mongo.py,
+                           ensure_indexes.py, mongo_explain.py,
+                           mongo_aggregations.py, compare_sql_mongo.py,
+                           pg_nested.py
 tests/                     test_data_quality.py, test_mongo_transform.py,
-                           test_mongo_migration.py
+                           test_mongo_migration.py, test_migrate_cli.py,
+                           test_migrate_env.py, test_migrate_write.py,
+                           test_migrate_snapshot.py, test_config.py,
+                           test_ensure_indexes.py, test_mongo_schema.py
+.github/workflows/         ci.yml (GitHub Actions: lint, tests without a database, docker build)
+ruff.toml, requirements-dev.txt   lint configuration and the pinned linter
+docs/platform/             plan for the next stage (ADRs, environment); nothing from it is built yet
 ````
 
 ## Limitations and next steps
 
 - The load script is not idempotent: run it only on empty tables.
-- No orchestration yet (Airflow is planned).
+- No orchestration yet. The Data Platform stage (Spark, dbt, Airflow, Kafka) is planned but not built yet: see [docs/platform](docs/platform/README.md).
 - Dataset covers 2016 to 2018 and is not live.
 - The MongoDB migration only upserts: an order deleted later in PostgreSQL stays in MongoDB until the collection is rebuilt.
 - The PostgreSQL vs MongoDB comparison ran on one VM with both databases side by side. It is an experiment, not a benchmark.
+- A changed order reaches MongoDB only by rerunning the whole migration (about a minute here). There is no checkpoint, resume or incremental sync yet.
+- The extract is read in one REPEATABLE READ snapshot, but this was checked only by asking PostgreSQL for the isolation level, not by writing to the database during a migration.
+- The two permanent MongoDB indexes were measured for read queries on one VM; their effect on write time was not measured.
