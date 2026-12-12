@@ -7,6 +7,7 @@ STEPS = [
     ["src/olist_pipeline/apply_schema.py"],
     ["src/olist_pipeline/load_data.py"],
     ["src/olist_pipeline/migrate_to_mongo.py"],
+    ["src/olist_pipeline/ensure_indexes.py"],
     ["-m", "pytest", "tests", "-q"],
     ["src/olist_pipeline/run_queries.py"],
 ]
