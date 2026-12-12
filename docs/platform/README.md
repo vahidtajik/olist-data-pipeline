@@ -15,7 +15,7 @@ Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on
 D5 (lab machine and sizes) is recorded in [environment.md](environment.md).
 
 ## Status
-Stage 0 in progress. Nothing from Spark onward is built yet.
+Stage 0 is done and merged into main (2026-12-13). Nothing from Spark onward is built yet.
 
 
 ## Before merging to main
