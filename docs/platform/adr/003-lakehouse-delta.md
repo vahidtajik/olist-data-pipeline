@@ -6,7 +6,7 @@ Status: accepted for planning (2026-12-10); confirmed again at Stage 5
 Options: Delta Lake or Apache Iceberg on Spark.
 
 ## Decision
-Delta Lake, with Spark 4.1.x as the target Spark line (Spark 4.2 was only a preview in May 2026).
+Delta Lake, with Spark 4.1.x as the target Spark line (Spark 4.2 was only a preview in May 2026; by December 2026 Spark 4.2.1 and 4.3.0 are released, see ADR-006).
 
 ## Why
 - Delta docs list Delta 4.2.x and 4.3.x as compatible with Spark 4.0.x and 4.1.x.

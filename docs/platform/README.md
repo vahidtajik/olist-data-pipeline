@@ -11,6 +11,7 @@ Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on
 | [003](adr/003-lakehouse-delta.md) | Lakehouse format (D2) | Delta Lake on Spark 4.1.x, confirmed at Stage 5 |
 | [004](adr/004-object-storage.md) | Object storage (D3) | Local volume first, S3-compatible store later (MinIO is archived) |
 | [005](adr/005-airflow.md) | Orchestration (D4) | Airflow 3.4.0, LocalExecutor, own image |
+| [006](adr/006-spark-version-image.md) | Spark version and image (TASK-303) | Spark 4.1.4, official `spark` image, Java 17 |
 
 D5 (lab machine and sizes) is recorded in [environment.md](environment.md).
 
