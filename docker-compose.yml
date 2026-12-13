@@ -47,6 +47,25 @@ services:
       MONGO_PASSWORD: ${MONGO_PASSWORD}
     volumes:
       - ./data:/app/data
+  spark:
+    profiles: ["spark"]
+    build:
+      context: ./docker/spark
+      args:
+        SPARK_BASE: ${SPARK_BASE:-spark:4.1.4-scala2.13-java17-python3-ubuntu}
+    image: olist-spark:4.1.4
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./spark_jobs:/opt/spark/jobs:ro
+    command: ["/opt/spark/bin/spark-submit", "/opt/spark/jobs/jdbc_count.py"]      
 
 volumes:
   pgdata:
