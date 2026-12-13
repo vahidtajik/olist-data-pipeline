@@ -19,3 +19,11 @@ Checked 2026-12-13 on spark.apache.org: Spark 4.3.0 (30 Oct 2026), 4.2.1 and 4.1
 
 ## Limits
 Not the newest Spark line. How long the 4.1 line gets fixes was not checked.
+
+
+## Verified on 2026-12-13
+- Pulling on the VM failed repeatedly (`connection reset by peer`, and a `502 Bad Gateway` from a mirror listed in `daemon.json`). The image was pulled on Windows (Docker Desktop, VPN) and moved with `docker save | gzip` (755 MB), `scp` and `docker load`.
+- Registry digest: `spark@sha256:c6e54e1cbb929e9373c1420d2de9c0f62de778b0f3539cac4dc1e602e087b8ea`.
+- The image ID and size differ between the two Docker engines (read from a screenshot: `41121da4...` and 2,668,619,539 bytes on docker-lab; `696fc4a5...` and 1,302,844,154 bytes on Windows), so they were not used as proof. The SHA-256 of the list of layer IDs is identical on both machines: `05de56f0f010ff6322b8af2aa2527846e80aea8ddf60befd6b819f2dd9d4aab5`.
+- Inside the image: Spark 4.1.4, Scala 2.13.17, OpenJDK Temurin 17.0.21.1.
+- PostgreSQL JDBC driver 42.7.15 (Maven Central, published 2026-11-23). The pgJDBC download page says PostgreSQL 8.4 or newer and Java 8 or newer; PostgreSQL 17 is not named, so the row-count test is the check.
