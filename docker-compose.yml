@@ -63,10 +63,13 @@ services:
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+      LAKE_URI: file:///lake
     volumes:
       - ./spark_jobs:/opt/spark/jobs:ro
-    command: ["/opt/spark/bin/spark-submit", "/opt/spark/jobs/jdbc_count.py"]      
+      - lake:/lake
+    command: ["/opt/spark/bin/spark-submit", "/opt/spark/jobs/jdbc_count.py"]     
 
 volumes:
   pgdata:
   mongodata:
+  lake:
