@@ -20,6 +20,3 @@ D5 (lab machine and sizes) is recorded in [environment.md](environment.md).
 Stage 0 is done and merged into main (2026-12-13). Stage 1 (Spark and the lake) is in progress: TASK-303 is done (Spark 4.1.4 in Docker Compose profile `spark`, a job reads `orders` from PostgreSQL over JDBC and prints 99,441 rows, the same as PostgreSQL). Nothing else from Spark onward is built yet.
 
 
-## Before merging to main
-- Switch the CI badge in `README.md` from `?branch=platform` to `?branch=main`.
-- Run the full from-scratch Docker run on docker-lab (`down -v`, one-command pipeline) and update the docs where behavior changed.
