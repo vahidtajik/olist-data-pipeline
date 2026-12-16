@@ -82,7 +82,7 @@ jobs:
           docker compose --profile spark run --rm --no-deps -T spark
           /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.ui.enabled=false
           /opt/spark/jobs/check_silver.py
-      - name: Load Silver and build dbt staging views
+      - name: Load Silver and build dbt staging and marts
         run: |
           docker compose --profile dbt build dbt
           docker compose --profile dbt run --rm --no-deps -T dbt --version
@@ -92,6 +92,10 @@ jobs:
               --conf spark.sql.shuffle.partitions=2 "/opt/spark/jobs/$job.py"
           done
           docker compose --profile dbt run --rm --no-deps -T dbt build
+          docker compose --profile dbt run --rm --no-deps -T --entrypoint sh dbt -ec '
+            dbt docs generate
+            test -s target/index.html && test -s target/catalog.json && test -s target/manifest.json
+          '
       - name: Refresh without breaking existing staging views
         run: |
           docker compose --profile spark run --rm --no-deps -T spark \

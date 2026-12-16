@@ -24,4 +24,4 @@ Stage 0 is on main. Stage 1 runs on the platform branch with local Parquet stora
 
 [TASK-306 query comparison](benchmarks/README.md) records matching answers and provisional timings. The VM showed two long timer gaps under load. TASK-304b is deferred after both SeaweedFS 4.58 pulls failed on docker-lab. Neither the image nor S3A support has been validated there.
 
-[TASK-307 dimensional model and ERD](warehouse.md) defines four facts and four dimensions. See [TASK-308](staging.md) for staging. The marts are pending.
+[TASK-307 dimensional model and ERD](warehouse.md) defines four facts and four dimensions. See [TASK-308](staging.md) for staging. [TASK-309](marts.md) builds the marts and reconciles them against staging.
