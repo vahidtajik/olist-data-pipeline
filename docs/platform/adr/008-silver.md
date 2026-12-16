@@ -46,3 +46,45 @@ CI runs `check_silver.py` in the Spark container against the one-order Bronze fi
 It also creates a separate temporary lake with deliberately broken keys, dates,
 relationships and amounts. The checks cover warning preservation and reject reasons.
 These checks do not establish full-release counts or VM performance.
+
+## Impact on the Olist release
+
+Read-only CSV analysis on 2026-12-16, before the full Spark run. These are
+predictions for the chronology rule and its downstream joins, not Spark results.
+Of 99,441 orders, 1,382 (1.39%) have reversed timestamps. Carrier handoff precedes
+approval in 1,359 orders, handoff precedes purchase in 166, delivery precedes
+approval in 61 and delivery precedes handoff in 23. Conditions overlap.
+
+| Table | Rows excluded by chronology or rejected order | Remaining |
+|---|---:|---:|
+| orders | 1,382 | 98,059 |
+| order_items | 1,601 | 111,049 |
+| order_payments | 1,433 | 102,453 |
+| order_reviews | 1,376 | 97,848 |
+
+The excluded payments total BRL 209,487.61 of BRL 16,008,872.12. The remaining
+BRL 15,799,384.51 measures only the accepted population. Do not report it as
+the full payment total. Reconcile both paths to Bronze before publishing metrics.
+A rejected timeline alone does not establish that a payment was invalid.
+Review this policy before building financial marts. Among the retained rows,
+expect eight missing delivery flags, nine nonpositive payments and one credit
+card with zero installments. The second such card payment belongs to a rejected order.
+
+Reproduce the impact on the source database with a read-only query.
+
+```sql
+WITH reversed AS (
+    SELECT order_id FROM orders
+    WHERE order_purchase_timestamp > order_approved_at
+       OR order_purchase_timestamp > order_delivered_carrier_date
+       OR order_purchase_timestamp > order_delivered_customer_date
+       OR order_approved_at > order_delivered_carrier_date
+       OR order_approved_at > order_delivered_customer_date
+       OR order_delivered_carrier_date > order_delivered_customer_date
+)
+SELECT (SELECT count(*) FROM reversed) AS orders_affected,
+       (SELECT count(*) FROM order_items JOIN reversed USING (order_id)) AS items_affected,
+       (SELECT count(*) FROM order_reviews JOIN reversed USING (order_id)) AS reviews_affected,
+       count(*) AS payments_affected, sum(payment_value) AS amount_affected
+FROM order_payments JOIN reversed USING (order_id);
+```
