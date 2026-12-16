@@ -39,3 +39,35 @@ dbt-postgres 1.11.0. Transitive packages are resolved at build time.
 The CI fixture runs Silver, loads it, builds the views, refreshes the same
 source again and retests the existing views. A successful CI run is evidence
 for the synthetic fixture only.
+
+## Full release check on docker-lab
+
+On 2026-12-16 the isolated run of commit `54cec81` mounted the TASK-305
+Silver volume read-only. Spark 4.1.4 loaded all nine tables into a disposable
+PostgreSQL database. The row counts matched the release for every table.
+Of 569,774 rows, 1,396 orders and 11 payments carried quality flags.
+
+dbt Core 1.12.8 with dbt-postgres 1.11.0 built all nine staging views and
+passed 23 data tests with no failures, warnings or skips. Separate SQL
+queries against the views matched the [Phase 1 definitions](../../sql/02_analysis.sql)
+and the [warehouse design](warehouse.md).
+
+| Check | Observed |
+|---|---:|
+| Order rows after joining customers by customer_id | 99,441 |
+| Orders with quality flags after that join | 1,396 |
+| Distinct customer_unique_id values | 96,096 |
+| Payment rows | 103,886 |
+| Sum of all payments | BRL 16,008,872.12 |
+| Sum of item prices for delivered orders, excluding freight | BRL 13,221,498.11 |
+
+Payment totals and delivered item revenue have different definitions. Use
+the order header to select delivered items. Joining items directly to payments
+can duplicate both measures.
+
+This verifies a full load and view build. The refresh over existing views
+was tested separately in [CI](https://github.com/vahidtajik/olist-data-pipeline/actions/runs/49832375783)
+with synthetic data. The lab log had a gap of over five minutes during
+the tests. The cause was not isolated, so this run provides no timing baseline.
+The temporary database is disposable. Run the load and build again in the
+target lab environment before creating marts.
