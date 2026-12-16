@@ -71,14 +71,15 @@ This document describes the shape of one order document. The sample below is a r
 |---|---|---|
 | `_id` | string | `orders.order_id` |
 | `order_status` | string | `orders.order_status` |
-| `order_*_timestamp`, `order_approved_at`, `order_delivered_*_date`, `order_estimated_delivery_date` | date or null | `orders` |
+| `order_purchase_timestamp`, `order_estimated_delivery_date` | date | `orders` |
+| `order_approved_at`, `order_delivered_*_date` | date or null | `orders` |
 | `customer.*` | string | `customers` (via `orders.customer_id`) |
 | `items[].order_item_id` | int | `order_items` |
 | `items[].product_id`, `seller_id` | string | `order_items` |
 | `items[].shipping_limit_date` | date | `order_items` |
 | `items[].price`, `freight_value` | decimal (Decimal128) | `order_items` |
 | `items[].product_category` | string | `coalesce(english name, Portuguese name, 'unknown')` |
-| `items[].seller_city`, `seller_state` | string | `sellers` |
+| `items[].seller_city`, `seller_state` | string or null | `sellers` |
 | `payments[].payment_sequential`, `payment_installments` | int | `order_payments` |
 | `payments[].payment_type` | string | `order_payments` |
 | `payments[].payment_value` | decimal (Decimal128) | `order_payments` |
@@ -103,15 +104,25 @@ Not copied on purpose: geolocation, product dimensions and weight (not needed fo
 
 A `$jsonSchema` validator is applied by `migrate_to_mongo.py` on every run (`src/olist_pipeline/mongo_schema.py`): `create_collection` when the collection is new, `collMod` when it already exists. It uses `validationAction: error`, so an invalid document is rejected and appears as a write error in the migration log.
 
-It checks:
-- required keys: `_id`, `order_status`, `customer` (with `customer_id`, `customer_unique_id`), `items`, `payments`, `reviews`;
-- money (`price`, `freight_value`, `payment_value`) is `decimal`, never float;
-- `order_item_id` and `review_score` are integers;
-- optional order dates, item and review dates, seller city and state, and review comments may be `null`.
+### Contract (AUDIT-002-C)
 
-It deliberately does not check allowed values (for example the set of order statuses), string lengths or zip-code format: PostgreSQL already enforces those, and a stricter schema risks rejecting real documents.
+All keys emitted by `build_order_document` are required, including keys with a nullable value.
+Additional fields are allowed. The arrays may be empty. Each entry in a nonempty array must have its full set of keys.
 
-Verified on docker-lab on 2026-12-12: a full migration with `--drop` inserted 99,441 documents with `failed=0` while the validator was active, and a test on a temporary collection checks that a float price and a missing `items` key are rejected.
+- Order status and payment type follow the PostgreSQL CHECK lists in `sql/01_create_tables.sql`.
+- Purchase, estimated delivery, shipping limit and review timestamps are BSON dates.
+  Approval and actual delivery timestamps can be null, including the known delivered orders without a delivery date.
+- Customer ZIP prefixes are five ASCII digits stored as a string. Seller city and state and review comments can be null.
+- Prices, freight and payments use BSON decimal. Item numbers, payment sequence and installments use BSON int or long.
+  Zero installments and zero-value payments in this release are preserved.
+- Review scores are integers from 1 through 5.
 
-Limit (from MongoDB's documented behavior, not tested here): changing the validator with `collMod` applies to later inserts and updates; documents already in the collection are not re-checked.
-```
+### Existing data
+
+Updating the rules with `collMod` does not remove existing invalid documents. In an isolated test, the old validator accepted four examples (an empty review object, an empty payment object, an unknown status and a null purchase timestamp). All four remained after the update and none matched the new schema.
+After a migration, compare `orders.count_documents({})` with `orders.count_documents({"$jsonSchema": order_schema()})`.
+Matching counts establish shape and type compliance. The migration tests separately compare values with PostgreSQL.
+
+Verified locally on 2026-12-16 with isolated PostgreSQL 17.12 and MongoDB 8.0.38:
+99,441 orders inserted with zero failures, 99,441 stored documents matched the new schema.
+The validator test rejected 16 invalid updates and one invalid insert with error code 121.
