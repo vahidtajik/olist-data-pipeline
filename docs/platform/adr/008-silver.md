@@ -20,6 +20,9 @@ For each Bronze table, keep its original columns and add a string array `dq_flag
 Write accepted rows to `$LAKE_URI/silver/<table>` and rejected rows, including
 `reject_reasons`, to `$LAKE_URI/quarantine/<table>`. Read both back and require
 input rows = accepted + quarantined. Report flagged **accepted** rows separately.
+For price, freight and payment value, reconcile exact decimal sums and counts of
+non-null amounts across both paths. This catches a missing amount replaced with
+zero. A mismatch fails the job. Aggregate checks cannot detect offsetting errors.
 An empty reject set replaces stale quarantine. Parquet overwrites are not atomic
 across tables. After interruption rerun the whole job before consuming results.
 
@@ -31,11 +34,17 @@ across tables. After interruption rerun the whole job before consuming results.
 - Check foreign keys against accepted parents. Missing or rejected parents quarantine
   their children too. Missing ZIP coordinates and category translations are allowed.
   Products use English category, then Portuguese, then `unknown`.
-- Orders require a known status and purchase and estimated timestamps. Reject any
+- Orders require a known status and purchase and estimated timestamps. Flag as `date_order` any
   actual milestone preceding purchase or an earlier recorded milestone in the sequence
   purchase, approval, carrier, customer. Missing optional milestones are skipped.
-  Estimated delivery is a forecast, so late delivery is valid.
+  Estimated delivery is a forecast, so late delivery is valid. Flag canceled orders
+  with a recorded customer delivery as `canceled_with_delivery`. Retain orders
+  with timeline warnings and their valid children for financial reporting.
+  Exclude inconsistent timelines from duration metrics or check the relevant pair.
 - Reject missing or nonpositive item prices and missing or negative freight.
+- Quarantine missing payment amounts, missing installment counts, missing or
+  unknown payment types (use the five values from the SQL schema including
+  `not_defined`), and missing review scores or scores outside 1 through 5.
 - Keep delivered orders without a customer delivery timestamp, nonpositive payments
   and credit cards with fewer than one installment. Flag each condition independently.
   The counts in the handoff are observations, not hard-coded acceptance thresholds.
@@ -49,8 +58,14 @@ These checks do not establish full-release counts or VM performance.
 
 ## Impact on the Olist release
 
+Under the revised policy chronology alone excludes zero payments. Expect all
+1,433 related payments (BRL 209,487.61) to remain eligible. The CSVs include
+six canceled orders with recorded delivery. Warnings can overlap.
+
+### Historical comparison with the original rejection policy
+
 Read-only CSV analysis on 2026-12-16, before the full Spark run. These are
-predictions for the chronology rule and its downstream joins, not Spark results.
+estimates for the former rejection rule and its downstream joins, not Spark results.
 Of 99,441 orders, 1,382 (1.39%) have reversed timestamps. Carrier handoff precedes
 approval in 1,359 orders, handoff precedes purchase in 166, delivery precedes
 approval in 61 and delivery precedes handoff in 23. Conditions overlap.
@@ -70,7 +85,7 @@ Review this policy before building financial marts. Among the retained rows,
 expect eight missing delivery flags, nine nonpositive payments and one credit
 card with zero installments. The second such card payment belongs to a rejected order.
 
-Reproduce the impact on the source database with a read-only query.
+Reproduce the former impact on the source database with a read-only query.
 
 ```sql
 WITH reversed AS (

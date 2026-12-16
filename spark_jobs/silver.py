@@ -24,6 +24,8 @@ PARENTS = {
     "order_payments": ["orders"],
     "order_reviews": ["orders"],
 }
+PAYMENT_TYPES = "credit_card boleto voucher debit_card not_defined".split()
+MONEY = {"order_items": ("price", "freight_value"), "order_payments": ("payment_value",)}
 STATUSES = "delivered shipped canceled unavailable invoiced processing created approved".split()
 INTS = set("""
     order_item_id payment_sequential payment_installments review_score product_name_length
@@ -87,21 +89,56 @@ def classify(name, df, accepted):
                                    | df.order_estimated_delivery_date.isNull())
         dates = [df.order_purchase_timestamp, df.order_approved_at,
                  df.order_delivered_carrier_date, df.order_delivered_customer_date]
-        rejects["date_order"] = F.exists(
+        flags["date_order"] = F.exists(
             F.array(*[a > b for a, b in combinations(dates, 2)]), lambda x: x
         )
         flags["missing_delivery"] = ((df.order_status == "delivered")
                                      & df.order_delivered_customer_date.isNull())
+        flags["canceled_with_delivery"] = ((df.order_status == "canceled")
+                                           & df.order_delivered_customer_date.isNotNull())
+    elif name == "order_reviews":
+        rejects["invalid_review_score"] = df.review_score.isNull() | ~df.review_score.between(1, 5)
     elif name == "order_items":
         rejects["invalid_price"] = df.price.isNull() | (df.price <= 0)
         rejects["invalid_freight"] = df.freight_value.isNull() | (df.freight_value < 0)
     elif name == "order_payments":
+        rejects["missing_payment_value"] = df.payment_value.isNull()
+        rejects["unknown_payment_type"] = df.payment_type.isNull() | ~df.payment_type.isin(PAYMENT_TYPES)
+        rejects["missing_installments"] = df.payment_installments.isNull()
         flags["nonpositive_payment"] = df.payment_value <= 0
         flags["invalid_installments"] = ((df.payment_type == "credit_card")
                                          & (df.payment_installments < 1))
 
     result = df.withColumn("dq_flags", labels(flags)).withColumn("reject_reasons", labels(rejects))
     return result.drop(*markers) if markers else result
+
+
+def metrics(df, amounts, *, count_flags=False):
+    expressions = [F.count("*").alias("rows")]
+    if count_flags:
+        expressions.append(F.count_if(F.size("dq_flags") > 0).alias("flagged"))
+    for col in amounts:
+        expressions.extend([
+            F.count(col).alias(f"{col}_present"),
+            F.coalesce(F.sum(col), F.lit(0)).alias(col),
+        ])
+    return df.agg(*expressions).first().asDict()
+
+
+def reconcile(name, bronze, silver, quarantine):
+    amounts = MONEY.get(name, ())
+    source = metrics(bronze, amounts)
+    kept = metrics(silver, amounts, count_flags=True)
+    rejected = metrics(quarantine, amounts)
+    for key, value in source.items():
+        if value != kept[key] + rejected[key]:
+            raise RuntimeError(f"Reconciliation failed for {name}.{key}: "
+                               f"{value} != {kept[key]} + {rejected[key]}")
+        if key in amounts:
+            print(f"[silver] {name}.{key} input={value} kept={kept[key]} quarantine={rejected[key]}")
+    print(f"[silver] {name} input={source['rows']} kept={kept['rows']} "
+          f"flagged={kept['flagged']} quarantine={rejected['rows']}", flush=True)
+    return kept["rows"], kept["flagged"], rejected["rows"]
 
 
 def run(spark, lake):
@@ -122,16 +159,7 @@ def run(spark, lake):
         finally:
             rows.unpersist()
         accepted[name] = spark.read.parquet(target)
-        total = df.count()
-        kept, flagged = accepted[name].agg(
-            F.count("*"), F.count_if(F.size("dq_flags") > 0)
-        ).first()
-        rejected = spark.read.parquet(quarantine).count()
-        print(f"[silver] {name} input={total} kept={kept} flagged={flagged} quarantine={rejected}",
-              flush=True)
-        if total != kept + rejected:
-            raise RuntimeError(f"Row count mismatch for {name}")
-        report[name] = (kept, flagged, rejected)
+        report[name] = reconcile(name, df, accepted[name], spark.read.parquet(quarantine))
     return report
 
 
