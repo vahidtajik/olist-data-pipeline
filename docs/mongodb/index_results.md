@@ -58,3 +58,18 @@ Decision: idx_customer_unique_id and idx_items_category are created by `ensure_i
 Not measured: index sizes and the effect on migration write time.
 
 idx_order_status was not re-tested here. The earlier result (the delivered query slower with it) came from single runs, and the noise above shows such differences can appear without any index change. It stays excluded as a precaution, not as an established measurement. A fair test would alternate with and without it several times.
+
+## AUDIT-002-D | 2026-12-16 | local MongoDB 8.0.38
+
+Isolated Windows instance, 99,441 orders. With the same filter, alternate the planner's choice and a forward natural scan. Exclude the first pair, then report medians of five server-side executionStats runs per mode. Counts matched within each pair. Zero milliseconds is below timer resolution.
+
+| Filter | Returned | Documents examined, auto / scan | Server ms, auto / scan |
+|---|---:|---:|---:|
+| Customer (permanent index) | 1 | 1 / 99,441 | 0 / 138 |
+| garden_tools (permanent index) | 3,518 | 3,518 / 99,441 | 13 / 272 |
+| canceled (trial status index) | 625 | 625 / 99,441 | 2 / 108 |
+| delivered (trial status index) | 96,478 | 96,478 / 99,441 | 205 / 109 |
+
+The planner chose FETCH over IXSCAN for these four indexed filters. Without the trial index both status lookups used COLLSCAN. The status index saved work for rare cancellations, but it traversed 96,478 keys plus 96,478 documents for delivered orders. Keep status optional. This experiment measures finds only, not the revenue aggregation. Reported index sizes in bytes: customer 3,907,584, category 585,728, trial status 483,328. These are single-session results and do not measure write overhead.
+
+Run `python src/olist_pipeline/mongo_explain.py --compare-scan` to compare plans without changing indexes. On a disposable Compose database only, `--create-indexes` ensures the permanent pair and creates the trial status index. `--drop-indexes` now removes only the plain ascending trial status index. Do not use it if an existing index of that name and definition must be retained.

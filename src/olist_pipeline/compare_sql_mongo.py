@@ -2,11 +2,13 @@
 
 Usage:
     python src/olist_pipeline/compare_sql_mongo.py                     # check results, then measure in the current index state
+    python src/olist_pipeline/compare_sql_mongo.py --explain-pg  # read-only plans for 50 lookups per case
     python src/olist_pipeline/compare_sql_mongo.py --create-pg-indexes
     python src/olist_pipeline/compare_sql_mongo.py --drop-pg-indexes
 Creating or dropping PostgreSQL indexes is refused unless DB_HOST is "db" (the throwaway Docker database).
 """
 import argparse
+import math
 import os
 import platform
 import statistics
@@ -75,7 +77,10 @@ SAMPLE_CUSTOMERS_SQL = text(
 
 
 def percentile(sorted_times, q):
-    return sorted_times[min(len(sorted_times) - 1, int(q * len(sorted_times)))]
+    """Nearest-rank percentile. For 200 samples p95 is observation 190."""
+    if not sorted_times or not 0 < q <= 1:
+        raise ValueError("expected observations and a quantile in (0, 1]")
+    return sorted_times[math.ceil(q * len(sorted_times)) - 1]
 
 
 def measure(fn, args):
@@ -129,11 +134,50 @@ def print_environment(conn, db):
     print("MongoDB indexes:", sorted(db["orders"].index_information().keys()))
 
 
+def explain_pg(conn, n=50):
+    """Server execution time and shared blocks for the two lookup scenarios."""
+    cases = [
+        ("full order", FULL_ORDER_SQL, "oid", SAMPLE_ORDERS_SQL, "order_reviews"),
+        ("customer", CUSTOMER_ORDERS_SQL, "u", SAMPLE_CUSTOMERS_SQL, "orders"),
+    ]
+    for label, stmt, param, sample, relation in cases:
+        ids = conn.execute(sample, {"n": n}).scalars().all()
+        if not ids:
+            raise ValueError("No sample rows. Load Olist before measuring.")
+        for key in ids:
+            conn.execute(stmt, {param: key}).fetchall()  # warm up
+        explain = text("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) " + stmt.text)
+        runs = [conn.execute(explain, {param: key}).scalar_one()[0] for key in ids]
+        ms = statistics.median(run["Execution Time"] for run in runs)
+        blocks = statistics.median(
+            run["Plan"]["Shared Hit Blocks"] + run["Plan"]["Shared Read Blocks"] for run in runs
+        )
+        scans = sorted({scan for run in runs for scan in relation_scans(run["Plan"], relation)})
+        print(f"{label}: n={len(ids)} median_ms={ms:.4f} median_blocks={blocks} {relation}={scans}")
+
+
+def relation_scans(plan, relation):
+    if plan.get("Relation Name") == relation:
+        yield plan["Node Type"] + " " + plan.get("Index Name", "")
+    for child in plan.get("Plans", []):
+        yield from relation_scans(child, relation)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--create-pg-indexes", action="store_true")
-    ap.add_argument("--drop-pg-indexes", action="store_true")
+    ap = argparse.ArgumentParser(allow_abbrev=False)
+    group = ap.add_mutually_exclusive_group()
+    group.add_argument("--create-pg-indexes", action="store_true")
+    group.add_argument("--drop-pg-indexes", action="store_true")
+    group.add_argument("--explain-pg", action="store_true")
     args = ap.parse_args()
+
+    if args.explain_pg or args.create_pg_indexes or args.drop_pg_indexes:
+        with pg_connection() as conn:
+            if args.explain_pg:
+                conn.execute(text("SET TRANSACTION READ ONLY"))
+                explain_pg(conn)
+                return 0
+            return manage_pg_indexes(conn, create=args.create_pg_indexes)
 
     require_env(*MONGO_VARS)
     client = MongoClient(
@@ -143,12 +187,13 @@ def main() -> int:
     db = client[os.getenv("MONGO_DB")]
     coll = db["orders"]
 
-    with pg_connection() as conn:
-        if args.create_pg_indexes or args.drop_pg_indexes:
-            return manage_pg_indexes(conn, create=args.create_pg_indexes)
+    with client, pg_connection() as conn:
 
         order_ids = [r[0] for r in conn.execute(SAMPLE_ORDERS_SQL, {"n": N_SAMPLE})]
         customer_ids = [r[0] for r in conn.execute(SAMPLE_CUSTOMERS_SQL, {"n": N_SAMPLE})]
+        if not order_ids or not customer_ids:
+            print("No sample rows. Load Olist before measuring.")
+            return 1
         print_environment(conn, db)
 
         # correctness first: if the two engines disagree, timing means nothing
@@ -175,7 +220,7 @@ def main() -> int:
         print(f"check customer orders: {len(customer_ids) - bad2}/{len(customer_ids)} customers match")
         rev_ok = pg_result(conn, REVENUE_SQL) == mongo_result(coll, REVENUE_PIPELINE, True)
         print("check monthly revenue:", "MATCH" if rev_ok else "DIFF")
-        if bad or bad2 or not rev_ok:
+        if bad or same != len(order_ids) or bad2 or not rev_ok:
             print("results differ between the engines: not measuring")
             return 1
 
@@ -184,10 +229,9 @@ def main() -> int:
         print("|---|---|---|---|---|")
         row("full order by id", "PostgreSQL (one JOIN query)", len(order_ids),
             measure(lambda oid: conn.execute(FULL_ORDER_SQL, {"oid": oid}).fetchall(), order_ids))
-        if same == len(order_ids):
-            row(
-                "full order by id", "PostgreSQL (5 queries + Python build)", len(order_ids),
-                measure(lambda oid: pg_nested_order(conn, oid), order_ids))
+        row(
+            "full order by id", "PostgreSQL (5 queries + Python build)", len(order_ids),
+            measure(lambda oid: pg_nested_order(conn, oid), order_ids))
         row("full order by id", "MongoDB (find _id)", len(order_ids),
             measure(lambda oid: coll.find_one({"_id": oid}), order_ids))
         row("orders of one customer", "PostgreSQL", len(customer_ids),

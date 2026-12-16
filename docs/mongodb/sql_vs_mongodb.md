@@ -79,3 +79,16 @@ What the numbers support:
 - Monthly revenue was faster in PostgreSQL in every session so far (542 vs 694 and 533 vs 988 here; 380 vs 696 and 429 vs 770 earlier). The direction was stable, the ratio was not (about 1.3x to 1.9x).
 
 Not measured: the effect of the indexes on write and migration time. A fair comparison of the full-order lookup would alternate the states several times.
+
+## AUDIT-002-D | 2026-12-16 | local PostgreSQL 17.12
+
+Windows, isolated instance, nine Olist tables (569,774 rows). The benchmark fixture used the loader transformations and PostgreSQL COPY for setup, followed by ANALYZE. No ingestion times are compared. Run `python src/olist_pipeline/compare_sql_mongo.py --explain-pg` to inspect the current plans without changing the database. Each lookup uses 50 deterministic IDs, a warm-up pass, then EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON). Times are median server execution milliseconds, excluding planning and client decoding. Blocks are median root plan shared hits plus reads, not physical disk reads.
+
+| Lookup | Scan before → after | Median ms before → after | Shared blocks before → after |
+|---|---|---:|---:|
+| Full order JOIN | order_reviews sequential → idx_pg_reviews_order_id | 17.8225 → 0.2240 | 1,888 → 29 |
+| Customer orders | orders sequential → idx_pg_orders_customer_id | 28.7795 → 0.0530 | 1,860 → 8 |
+
+Both sets of 50 results matched across states, comparing all rows. A repeat using the CLI plan helper gave 19.2480 → 0.2405 ms and 30.8100 → 0.0495 ms, respectively, with the same block counts. The two indexes took 5,857,280 and 5,898,240 bytes, respectively. They were built in a transaction in the isolated benchmark and rolled back. They remain opt-in for the lookup benchmark. This does not establish a benefit to every batch workload or justify changing the default ingestion schema.
+
+The client timing tool now refuses to time mismatched nested orders, and uses nearest-rank p95 (observation 190 of 200). Older tables used observation 191. For five revenue runs p95 is the maximum. Avoid interpreting these tails as production latency.

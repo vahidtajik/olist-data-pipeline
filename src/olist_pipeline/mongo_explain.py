@@ -1,9 +1,10 @@
 """Measure MongoDB query plans with explain("executionStats").
 
 Usage (inside Docker):
-    python src/olist_pipeline/mongo_explain.py                   # measure with the indexes that exist now
-    python src/olist_pipeline/mongo_explain.py --create-indexes  # create the 3 extra indexes, then measure
-    python src/olist_pipeline/mongo_explain.py --drop-indexes    # remove the 3 extra indexes (only those)
+    python src/olist_pipeline/mongo_explain.py                   # current plans
+    python src/olist_pipeline/mongo_explain.py --compare-scan    # alternate with a natural scan
+    python src/olist_pipeline/mongo_explain.py --create-indexes  # lab only: include status
+    python src/olist_pipeline/mongo_explain.py --drop-indexes    # lab only: remove status only
 """
 import argparse
 import os
@@ -11,19 +12,11 @@ import statistics
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
-from pymongo import MongoClient
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from olist_pipeline.config import MONGO_VARS, require_env
+from olist_pipeline.ensure_indexes import CANDIDATES, PERMANENT, ensure_indexes
+from olist_pipeline.migrate_to_mongo import mongo_collection
 
-load_dotenv(override=True)
-
-INDEXES = {
-    "idx_customer_unique_id": "customer.customer_unique_id",
-    "idx_order_status": "order_status",
-    "idx_items_category": "items.product_category",
-}
+TRIAL = "idx_order_status"
 
 QUERIES = [
     ("by _id", {"_id": "0008288aa423d2a3f00fcb17cd7d8719"}),
@@ -43,54 +36,74 @@ def stage_chain(plan):
     return ">".join(names)
 
 
-def explain_find(db, flt):
-    return db.command({"explain": {"find": "orders", "filter": flt},
-                       "verbosity": "executionStats"})
+def explain_find(db, flt, scan=False):
+    query = {"find": "orders", "filter": flt}
+    if scan:
+        query["hint"] = {"$natural": 1}
+    return db.command({"explain": query, "verbosity": "executionStats"})
 
 
-def measure(db):
+def samples(db, flt, compare_scan):
+    # Alternate which plan runs first, excluding one warm-up pair.
+    modes = ["auto", "scan"] if compare_scan else ["auto"]
+    results = {mode: [] for mode in modes}
+    counts = set()
+    for i in range(RUNS + 1):
+        for mode in (modes if i % 2 else reversed(modes)):
+            result = explain_find(db, flt, scan=mode == "scan")
+            stats = result["executionStats"]
+            counts.add(stats["nReturned"])
+            if i:
+                plan = result["queryPlanner"]["winningPlan"]
+                results[mode].append((stage_chain(plan.get("queryPlan", plan)), stats))
+    if len(counts) != 1:
+        raise ValueError("Result count changed during explain. Repeat on a stable snapshot.")
+    return results
+
+
+def measure(db, compare_scan=False):
     coll = db["orders"]
-    print("indexes present:", sorted(coll.index_information().keys()))
+    print("indexes present:", sorted(coll.index_information()))
     print(f"documents: {coll.count_documents({})}, median of {RUNS} explain runs (server time only)")
     for name, flt in QUERIES:
-        times, last = [], None
-        for _ in range(RUNS):
-            last = explain_find(db, flt)
-            times.append(last["executionStats"]["executionTimeMillis"])
-        es = last["executionStats"]
-        wp = last["queryPlanner"]["winningPlan"]
-        plan = stage_chain(wp.get("queryPlan", wp))
-        print(f"{name:40} {plan:22} returned={es['nReturned']:<6} "
-              f"docs={es['totalDocsExamined']:<6} keys={es['totalKeysExamined']:<6} "
-              f"ms={statistics.median(times)}")
+        for mode, runs in samples(db, flt, compare_scan).items():
+            plans = sorted({plan for plan, _ in runs})
+            docs = statistics.median(s["totalDocsExamined"] for _, s in runs)
+            keys = statistics.median(s["totalKeysExamined"] for _, s in runs)
+            ms = statistics.median(s["executionTimeMillis"] for _, s in runs)
+            returned = runs[0][1]["nReturned"]
+            print(f"{name} {mode} {','.join(plans)} returned={returned} docs={docs} keys={keys} ms={ms}")
+
+
+def drop_trial(coll):
+    info = coll.index_information().get(TRIAL)
+    if info is None:
+        return
+    custom_options = set(info) - {"v", "key", "ns", "name"}
+    if TRIAL in CANDIDATES or custom_options or list(info["key"]) != [("order_status", 1)]:
+        raise SystemExit("Refusing to drop an index with an unexpected definition.")
+    coll.drop_index(TRIAL)
+    print("dropped", TRIAL)
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--create-indexes", action="store_true")
-    ap.add_argument("--drop-indexes", action="store_true")
+    ap = argparse.ArgumentParser(allow_abbrev=False)
+    group = ap.add_mutually_exclusive_group()
+    group.add_argument("--create-indexes", action="store_true")
+    group.add_argument("--drop-indexes", action="store_true", help="drop only the trial status index")
+    ap.add_argument("--compare-scan", action="store_true")
     args = ap.parse_args()
-
-    require_env(*MONGO_VARS)
-    client = MongoClient(
-        host=os.getenv("MONGO_HOST"), port=int(os.getenv("MONGO_PORT")),
-        username=os.getenv("MONGO_USER"), password=os.getenv("MONGO_PASSWORD"),
-        authSource="admin", serverSelectionTimeoutMS=5000,
-    )
-    db = client[os.getenv("MONGO_DB")]
-    coll = db["orders"]
-
-    if args.drop_indexes:
-        existing = coll.index_information()
-        for name in INDEXES:
-            if name in existing:
-                coll.drop_index(name)
-                print("dropped", name)
-        return
-    if args.create_indexes:
-        for name, key in INDEXES.items():
-            coll.create_index(key, name=name)
-    measure(db)
+    if (args.drop_indexes or args.create_indexes) and os.getenv("MONGO_HOST") != "mongo":
+        ap.error("index changes require the Docker lab (MONGO_HOST=mongo)")
+    client, coll = mongo_collection()
+    with client:
+        if args.drop_indexes:
+            drop_trial(coll)
+            return
+        if args.create_indexes:
+            ensure_indexes(coll, PERMANENT)
+            coll.create_index("order_status", name=TRIAL)
+        measure(coll.database, args.compare_scan)
 
 
 if __name__ == "__main__":

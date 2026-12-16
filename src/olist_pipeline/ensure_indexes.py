@@ -2,8 +2,8 @@
 
 Usage (inside Docker): python src/olist_pipeline/ensure_indexes.py [--names NAME ...]
 
-idx_order_status is deliberately not offered here: it made 'delivered' queries
-and monthly revenue slower (see docs/mongodb/index_results.md).
+idx_order_status remains experimental: delivered orders dominate the dataset.
+See docs/mongodb/index_results.md for measured trade-offs.
 """
 import argparse
 import sys
