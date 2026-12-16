@@ -4,7 +4,8 @@ Usage:
     python src/olist_pipeline/migrate_to_mongo.py [--batch-size N] [--limit N] [--drop]
 
 Safe to re-run: every order is written with an upsert keyed by _id = order_id.
-Only --drop deletes anything, and only the MongoDB collection (never PostgreSQL).
+Only --drop deletes the collection. It checks the first batch before dropping,
+but a later failure can leave a partial collection.
 """
 import argparse
 import logging
@@ -12,14 +13,16 @@ import os
 import sys
 import time
 from collections import defaultdict
+from contextlib import ExitStack
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so "olist_pipeline" imports work as a script
 
 from dotenv import load_dotenv
 from pymongo import MongoClient, ReplaceOne
-from pymongo.errors import BulkWriteError
+from pymongo.errors import BulkWriteError, PyMongoError
 from sqlalchemy import bindparam, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from olist_pipeline.config import MONGO_VARS, pg_engine, require_env
 from olist_pipeline.mongo_schema import apply_validator
@@ -100,8 +103,8 @@ def write(coll, ops, oids):
         for err in errors:
             idx = err.get("index")
             oid = oids[idx] if isinstance(idx, int) and 0 <= idx < len(oids) else None
-            log.error("bulk write failed: op_index=%s order_id=%s code=%s errmsg=%.200s",
-                      idx, oid, err.get("code"), err.get("errmsg"))
+            log.error("bulk write failed: op_index=%s order_id=%s code=%s",
+                      idx, oid, err.get("code"))
         # A concern error applies to the batch. Some writes may already exist.
         # Never infer a failed document count or print the original operations.
         concerns = d.get("writeConcernErrors") or []
@@ -115,7 +118,7 @@ def write(coll, ops, oids):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--batch-size", type=int, default=500)
     ap.add_argument("--limit", type=int, default=None, help="only migrate the first N orders (for testing)")
     ap.add_argument("--drop", action="store_true", help="drop the MongoDB collection first")
@@ -128,15 +131,23 @@ def main() -> int:
         ap.error("--drop cannot be combined with --limit (it would leave a partial collection)")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
-    engine = pg_engine()
-    client, coll = mongo_collection()
-    client.admin.command("ping")
+    try:
+        with ExitStack() as stack:
+            engine = pg_engine()
+            stack.callback(engine.dispose)
+            client, coll = mongo_collection()
+            stack.callback(client.close)
+            client.admin.command("ping")
+            return migrate(engine, coll, args)
+    except (PyMongoError, SQLAlchemyError) as exc:
+        # Driver messages may contain query parameters or document contents.
+        log.error("Migration stopped (%s). Check both databases before retrying.", type(exc).__name__)
+        return 1
 
-    if args.drop:
-        log.warning("--drop: dropping MongoDB collection %s", coll.full_name)
-        coll.drop()
 
-    apply_validator(coll.database, coll.name)
+def migrate(engine, coll, args):
+    if not args.drop:
+        apply_validator(coll.database, coll.name)
 
     total = {"extracted": 0, "transformed": 0, "inserted": 0, "modified": 0, "failed": 0}
     last, batch_no, t0 = "", 0, time.perf_counter()
@@ -151,11 +162,15 @@ def main() -> int:
             tb = time.perf_counter()
             orders, customers, items, payments, reviews = fetch_batch(conn, last, n)
             if not orders:
+                if args.drop and batch_no == 0:
+                    log.error("Refusing --drop: source returned no orders.")
+                    return 1
                 break
             batch_no += 1
             last = orders[-1]["order_id"]
             total["extracted"] += len(orders)
 
+            transform_failed = 0
             ops = []
             oids = []
             for o in orders:
@@ -166,13 +181,24 @@ def main() -> int:
                     ops.append(ReplaceOne({"_id": oid}, doc, upsert=True))
                     oids.append(oid)
                 except Exception as e:  # noqa: BLE001 - counted as failed and logged, run continues
-                    total["failed"] += 1
-                    log.error("transform failed for order %s: %r", oid, e)
+                    transform_failed += 1
+                    log.error("transform failed for order %s: %s", oid, type(e).__name__)
             total["transformed"] += len(ops)
+
+            # Validate the first batch before an explicit destructive reset.
+            # This is not an atomic replacement: later batches can still fail.
+            if args.drop and batch_no == 1:
+                if transform_failed:
+                    log.error("Refusing --drop: first batch has invalid orders.")
+                    return 1
+                log.warning("--drop: dropping MongoDB collection %s", coll.full_name)
+                coll.drop()
+                apply_validator(coll.database, coll.name)
 
             inserted = modified = failed = 0
             if ops:
                 inserted, modified, failed = write(coll, ops, oids)
+            failed += transform_failed
             total["inserted"] += inserted
             total["modified"] += modified
             total["failed"] += failed
@@ -180,8 +206,9 @@ def main() -> int:
                      batch_no, len(orders), inserted, modified, failed, time.perf_counter() - tb)
 
     secs = time.perf_counter() - t0
-    log.info("DONE %s in %.1fs (%.0f orders/s)", total, secs, total["extracted"] / secs if secs else 0)
     log.info("documents in MongoDB collection %s: %d", coll.full_name, coll.count_documents({}))
+    status = "FAILED" if total["failed"] else "DONE"
+    log.info("%s %s in %.1fs (%.0f orders/s)", status, total, secs, total["extracted"] / secs if secs else 0)
     return 1 if total["failed"] else 0
 
 
