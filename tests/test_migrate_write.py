@@ -1,6 +1,7 @@
 import logging
 from unittest.mock import MagicMock
 
+import pytest
 from pymongo.errors import BulkWriteError
 
 from olist_pipeline.migrate_to_mongo import write
@@ -28,3 +29,25 @@ def test_write_returns_counts_on_success():
     coll = MagicMock()
     coll.bulk_write.return_value = MagicMock(upserted_count=2, modified_count=3)
     assert write(coll, ["a", "b"], ["x", "y"]) == (2, 3, 0)
+
+@pytest.mark.parametrize("with_write_error", [False, True])
+def test_unconfirmed_batch_aborts_without_exposing_details(with_write_error, caplog):
+    errors = [{"index": 0, "code": 11000, "errmsg": "duplicate key"}] if with_write_error else []
+    coll = MagicMock()
+    coll.bulk_write.side_effect = BulkWriteError({
+        "nUpserted": 1,
+        "writeErrors": errors,
+        "writeConcernErrors": [{"code": 64, "errmsg": "private-detail"}],
+    })
+    with pytest.raises(SystemExit, match="outcome uncertain") as exc:
+        write(coll, ["a", "b"], ["order-a", "order-b"])
+    assert "64" in str(exc.value)
+    assert "private-detail" not in str(exc.value) + caplog.text
+    assert ("order-a" in caplog.text) == with_write_error
+
+
+def test_bulk_exception_without_details_cannot_report_success():
+    coll = MagicMock()
+    coll.bulk_write.side_effect = BulkWriteError({})
+    with pytest.raises(SystemExit, match="outcome uncertain"):
+        write(coll, ["a"], ["order-a"])

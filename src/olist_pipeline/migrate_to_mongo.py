@@ -90,18 +90,27 @@ def fetch_batch(conn, last, n):
 
 
 def write(coll, ops, oids):
-    """Returns (inserted, modified, failed). Logs every failed write."""
+    """Count individual failures, but stop if batch acknowledgement is uncertain."""
     try:
         r = coll.bulk_write(ops, ordered=False)
         return r.upserted_count, r.modified_count, 0
     except BulkWriteError as e:
-        d = e.details
+        d = e.details or {}
         errors = d.get("writeErrors", [])
         for err in errors:
             idx = err.get("index")
             oid = oids[idx] if isinstance(idx, int) and 0 <= idx < len(oids) else None
             log.error("bulk write failed: op_index=%s order_id=%s code=%s errmsg=%.200s",
                       idx, oid, err.get("code"), err.get("errmsg"))
+        # A concern error applies to the batch. Some writes may already exist.
+        # Never infer a failed document count or print the original operations.
+        concerns = d.get("writeConcernErrors") or []
+        if concerns or not errors:
+            codes = [err.get("code") for err in concerns]
+            raise SystemExit(
+                f"STOP: MongoDB bulk write outcome uncertain (write concern codes: {codes}). "
+                "Check the database before rerunning the migration."
+            ) from None
         return d.get("nUpserted", 0), d.get("nModified", 0), len(errors)
 
 
