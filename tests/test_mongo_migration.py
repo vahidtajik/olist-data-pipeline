@@ -18,12 +18,12 @@ SAMPLE_ID = "0008288aa423d2a3f00fcb17cd7d8719"
 @pytest.fixture(scope="module")
 def pg():
     with pg_engine().connect() as c:
-        yield c
+        yield c.execution_options(isolation_level="REPEATABLE READ")
 
 
 @pytest.fixture(scope="module")
 def orders():
-    # MongoDB only exists inside Docker. Outside it these tests are skipped.
+    # A missing MongoDB endpoint skips integration checks.
     # If MONGO_HOST is set but the server is unreachable, ping() raises and the tests FAIL on purpose.
     if not os.getenv("MONGO_HOST"):
         pytest.skip("MONGO_HOST is not set (MongoDB tests run inside Docker)")
@@ -248,7 +248,7 @@ def first_difference(expected, actual, path=""):
                 return found
         return None
     if expected != actual or type(expected) is not type(actual):
-        return f"{path}: SQL {expected!r} vs Mongo {actual!r}"
+        return f"{path}: value or type differs ({type(expected).__name__} vs {type(actual).__name__})"
     return None
 
 
@@ -261,18 +261,36 @@ def test_first_difference_reports_value_type_length_and_key_changes():
     assert "key missing" in first_difference(base, {"a": base["a"]})
 
 
-def test_sampled_orders_match_raw_sql_field_by_field(pg, orders):
-    ids = [r[0] for r in pg.execute(SQL_SAMPLE, {"n": SAMPLE_N})]
-    assert len(ids) == SAMPLE_N
+def check_batch(pg, orders, ids):
     expected = expected_documents(pg, ids)
     actual = {
         d["_id"]: normalize({k: v for k, v in d.items() if k != "_id"})
         for d in orders.find({"_id": {"$in": ids}})
     }
-    assert set(actual) == set(ids)
-    problems = []
+    missing = set(ids) - actual.keys()
+    assert not missing, f"{len(missing)} missing documents, first: {min(missing)}"
     for oid in ids:
         found = first_difference(expected[oid], actual[oid])
         if found:
-            problems.append(f"{oid}{found}")
-    assert not problems, f"{len(problems)} of {len(ids)} orders differ; first: {problems[:5]}"
+            pytest.fail(f"Order {oid}{found}")
+
+
+def test_sampled_orders_match_raw_sql_field_by_field(pg, orders):
+    """Default: deterministic sample. Opt in to a bounded-memory full scan."""
+    if os.getenv("OLIST_FULL_CHECK") != "1":
+        ids = pg.execute(SQL_SAMPLE, {"n": SAMPLE_N}).scalars().all()
+        assert len(ids) == SAMPLE_N
+        check_batch(pg, orders, ids)
+        return
+
+    count = scalar(pg, "SELECT count(*) FROM orders")
+    assert count > 0
+    assert orders.count_documents({}) == count
+    checked = 0
+    query = text("SELECT order_id FROM orders ORDER BY order_id")
+    with pg.execute(query.execution_options(yield_per=SAMPLE_N)) as result:
+        for ids in result.scalars().partitions(SAMPLE_N):
+            check_batch(pg, orders, ids)
+            checked += len(ids)
+    assert checked == count
+    print(f"Full reconciliation: {checked} orders matched")

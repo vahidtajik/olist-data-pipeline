@@ -92,3 +92,15 @@ Windows, isolated instance, nine Olist tables (569,774 rows). The benchmark fixt
 Both sets of 50 results matched across states, comparing all rows. A repeat using the CLI plan helper gave 19.2480 → 0.2405 ms and 30.8100 → 0.0495 ms, respectively, with the same block counts. The two indexes took 5,857,280 and 5,898,240 bytes, respectively. They were built in a transaction in the isolated benchmark and rolled back. They remain opt-in for the lookup benchmark. This does not establish a benefit to every batch workload or justify changing the default ingestion schema.
 
 The client timing tool now refuses to time mismatched nested orders, and uses nearest-rank p95 (observation 190 of 200). Older tables used observation 191. For five revenue runs p95 is the maximum. Avoid interpreting these tails as production latency.
+
+## AUDIT-002-E | Full read-model reconciliation
+
+The default integration test compares 1,000 deterministic orders. For a release check, pause source and target writes, ensure the lab databases are running with the migration complete and the app image is current, then run:
+
+```bash
+docker compose run --rm --no-deps -e OLIST_FULL_CHECK=1 app python -m pytest tests/test_mongo_migration.py -q -s
+```
+
+The optional mode checks equal nonzero counts, streams PostgreSQL IDs in batches of 1,000 and fetches matching MongoDB documents by ID. Expected values are assembled from SQL independently of the migration transform. The comparison checks fields, types after Decimal128 normalization, array lengths and ordering. The PostgreSQL tests share a REPEATABLE READ snapshot. MongoDB is read in separate queries, so there is no cross-database snapshot.
+
+On 2026-12-16 an isolated Windows run with PostgreSQL 17.12 and MongoDB 8.0.38 matched all 99,441 orders. A separate one-document negative control changed only the customer city in a scratch collection. The comparison reported the correct path without printing either field value. These checks cover the static Olist read model, not continuous sync.
