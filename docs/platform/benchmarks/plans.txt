@@ -1,0 +1,68 @@
+EXPLAIN Spark status
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- HashAggregate(keys=[order_status#2], functions=[count(1)])
+   +- Exchange hashpartitioning(order_status#2, 8), ENSURE_REQUIREMENTS, [plan_id=241]
+      +- HashAggregate(keys=[order_status#2], functions=[partial_count(1)])
+         +- Project [order_status#2]
+            +- FileScan parquet [order_status#2,purchase_month#8] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/bronze-source/bronze/orders], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<order_status:string>
+
+EXPLAIN Spark payment
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- HashAggregate(keys=[payment_type#11], functions=[count(1), sum(cents#14L)])
+   +- Exchange hashpartitioning(payment_type#11, 8), ENSURE_REQUIREMENTS, [plan_id=256]
+      +- HashAggregate(keys=[payment_type#11], functions=[partial_count(1), partial_sum(cents#14L)])
+         +- Project [payment_type#11, cast((payment_value#13 * 100) as bigint) AS cents#14L]
+            +- FileScan parquet [payment_type#11,payment_value#13] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/bronze-source/bronze/order_payments], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<payment_type:string,payment_value:decimal(10,2)>
+
+EXPLAIN Spark april
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- HashAggregate(keys=[order_status#2], functions=[count(1)])
+   +- Exchange hashpartitioning(order_status#2, 8), ENSURE_REQUIREMENTS, [plan_id=271]
+      +- HashAggregate(keys=[order_status#2], functions=[partial_count(1)])
+         +- Project [order_status#2]
+            +- FileScan parquet [order_status#2,purchase_month#8] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/bronze-source/bronze/orders], PartitionFilters: [isnotnull(purchase_month#8), (purchase_month#8 = 2018-04)], PushedFilters: [], ReadSchema: struct<order_status:string>
+
+EXPLAIN Spark files1
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- HashAggregate(keys=[order_status#38], functions=[count(1)])
+   +- Exchange hashpartitioning(order_status#38, 8), ENSURE_REQUIREMENTS, [plan_id=284]
+      +- HashAggregate(keys=[order_status#38], functions=[partial_count(1)])
+         +- FileScan parquet [order_status#38] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/lake/layout1], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<order_status:string>
+
+EXPLAIN Spark files25
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- HashAggregate(keys=[order_status#47], functions=[count(1)])
+   +- Exchange hashpartitioning(order_status#47, 8), ENSURE_REQUIREMENTS, [plan_id=297]
+      +- HashAggregate(keys=[order_status#47], functions=[partial_count(1)])
+         +- FileScan parquet [order_status#47] Batched: true, DataFilters: [], Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/lake/layout25], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<order_status:string>
+
+EXPLAIN Spark unpruned
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- HashAggregate(keys=[order_status#2], functions=[count(1)])
+   +- Exchange hashpartitioning(order_status#2, 8), ENSURE_REQUIREMENTS, [plan_id=314]
+      +- HashAggregate(keys=[order_status#2], functions=[partial_count(1)])
+         +- Project [order_status#2]
+            +- Filter ((isnotnull(order_purchase_timestamp#3) AND (order_purchase_timestamp#3 >= 2018-04-01 00:00:00)) AND (order_purchase_timestamp#3 < 2018-05-01 00:00:00))
+               +- FileScan parquet [order_status#2,order_purchase_timestamp#3,purchase_month#8] Batched: true, DataFilters: [isnotnull(order_purchase_timestamp#3), (order_purchase_timestamp#3 >= 2018-04-01 00:00:00), (ord..., Format: Parquet, Location: InMemoryFileIndex(1 paths)[file:/bronze-source/bronze/orders], PartitionFilters: [], PushedFilters: [IsNotNull(order_purchase_timestamp), GreaterThanOrEqual(order_purchase_timestamp,2018-04-01T00:0..., ReadSchema: struct<order_status:string,order_purchase_timestamp:timestamp_ntz>
+
+EXPLAIN PostgreSQL status
+HashAggregate  (cost=2179.61..2179.69 rows=8 width=17)
+  Group Key: order_status
+  ->  Seq Scan on orders  (cost=0.00..1682.41 rows=99441 width=9)
+
+EXPLAIN PostgreSQL payment
+HashAggregate  (cost=2506.01..2506.06 rows=4 width=50)
+  Group Key: payment_type
+  ->  Seq Scan on payments  (cost=0.00..1726.86 rows=103886 width=18)
+
+EXPLAIN PostgreSQL april
+HashAggregate  (cost=1966.03..1966.11 rows=8 width=17)
+  Group Key: order_status
+  ->  Seq Scan on orders  (cost=0.00..1931.01 rows=7004 width=9)
+        Filter: (purchase_month = '2018-04'::text)
