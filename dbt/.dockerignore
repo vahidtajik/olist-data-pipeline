@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!requirements.txt
+!dbt_project.yml
+!profiles.yml
+!models/
+!models/**
+!tests/
+!tests/**

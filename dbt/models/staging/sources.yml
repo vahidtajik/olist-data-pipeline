@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: silver
+    schema: olist_raw
+    tables:
+      - name: customers
+      - name: sellers
+      - name: product_category_name_translation
+      - name: products
+      - name: zip_code_location
+      - name: orders
+      - name: order_items
+      - name: order_payments
+      - name: order_reviews

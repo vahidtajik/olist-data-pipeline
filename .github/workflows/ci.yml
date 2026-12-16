@@ -43,7 +43,7 @@ jobs:
 
   compose-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       COMPOSE_PROJECT_NAME: olist-ci-${{ github.run_id }}-${{ github.run_attempt }}
       DB_NAME: olist_ci
@@ -82,6 +82,22 @@ jobs:
           docker compose --profile spark run --rm --no-deps -T spark
           /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.ui.enabled=false
           /opt/spark/jobs/check_silver.py
+      - name: Load Silver and build dbt staging views
+        run: |
+          docker compose --profile dbt build dbt
+          docker compose --profile dbt run --rm --no-deps -T dbt --version
+          for job in silver stage; do
+            docker compose --profile spark run --rm --no-deps -T spark \
+              /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.ui.enabled=false \
+              --conf spark.sql.shuffle.partitions=2 "/opt/spark/jobs/$job.py"
+          done
+          docker compose --profile dbt run --rm --no-deps -T dbt build
+      - name: Refresh without breaking existing staging views
+        run: |
+          docker compose --profile spark run --rm --no-deps -T spark \
+            /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.ui.enabled=false \
+            /opt/spark/jobs/stage.py
+          docker compose --profile dbt run --rm --no-deps -T dbt test
       - name: Remove this run's containers and volumes
         if: always()
-        run: docker compose --profile spark down --volumes --remove-orphans
+        run: docker compose --profile spark --profile dbt down --volumes --remove-orphans

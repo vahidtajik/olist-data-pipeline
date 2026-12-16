@@ -1,0 +1,12 @@
+olist:
+  target: lab
+  outputs:
+    lab:
+      type: postgres
+      host: "{{ env_var('DB_HOST') }}"
+      port: 5432
+      user: "{{ env_var('DB_USER') }}"
+      password: "{{ env_var('DBT_ENV_SECRET_PASSWORD') }}"
+      dbname: "{{ env_var('DB_NAME') }}"
+      schema: olist_staging
+      threads: 2

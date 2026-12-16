@@ -1,6 +1,6 @@
 # TASK-307 | Olist dimensional model
 
-Proposed for review · 2026-12-16 · PostgreSQL marts built by dbt from validated Silver staging
+Approved for implementation · 2026-12-16 · PostgreSQL marts built by dbt from validated Silver staging
 
 ![Olist dimensional model with four dimensions and four facts](warehouse-erd.png)
 
