@@ -37,3 +37,34 @@ site locally, bind a writable directory to `/project/target` when running
 
 The first build uses full-refresh Type 1 dimensions. Historical change tracking
 and incremental updates are separate work in TASK-310.
+
+## Full release verification on docker-lab
+
+On 2026-12-16 the runner mounted the models from `c621a5f` and the verified
+Silver volume read-only. It loaded 569,774 Silver rows into an isolated lab
+database. dbt built nine staging views and eight tables. All 88 data tests
+passed, including the full-release test. The 105 successful build results
+include models and tests. The [CI fixture](https://github.com/vahidtajik/olist-data-pipeline/actions/runs/49841952315)
+ran 87 tests because it omits the release-specific check.
+
+| Dimension | Rows | Fact | Rows |
+|---|---:|---|---:|
+| dim_customer | 99,441 | fact_orders | 99,441 |
+| dim_product | 32,951 | fact_order_items | 112,650 |
+| dim_seller | 3,095 | fact_payments | 103,886 |
+| dim_date | 1,314 | fact_reviews | 99,224 |
+
+The date spine covers 2016-09-04 through 2020-04-09. Four shipping deadlines
+extend beyond 2018. The customer dimension counts purchase address records.
+Grouping orders by customer_unique_id gave 96,096 people and 2,997 repeat
+buyers (3.12%).
+
+Independent SQL checks returned 96,478 delivered orders with 110,197 items
+and BRL 13,221,498.11 in item revenue excluding freight. All payments totaled
+BRL 16,008,872.12. There were 547 orders with multiple reviews. These are
+aggregate checks. Full grouped query parity remains part of TASK-310.
+
+The runner verified nonempty index.html, catalog.json and manifest.json
+after dbt docs generate. The generated files and database were temporary.
+Cleanup completed with exit code zero. Long gaps between container operations
+make this run unsuitable for performance comparisons.
