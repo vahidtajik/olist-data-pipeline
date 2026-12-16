@@ -13,10 +13,11 @@ Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on
 | [005](adr/005-airflow.md) | Orchestration (D4) | Airflow 3.4.0, LocalExecutor, own image |
 | [006](adr/006-spark-version-image.md) | Spark version and image (TASK-303) | Spark 4.1.4, official `spark` image, Java 17 |
 | [007](adr/007-bronze-layout.md) | Bronze (TASK-304) | Nine Parquet tables, monthly order partitions and reconciliation |
+| [008](adr/008-silver.md) | Silver (TASK-305) | Typed Parquet, quality flags and quarantine |
 
 D5 (lab machine and sizes) is recorded in [environment.md](environment.md).
 
 
 ## Status
 
-Stage 0 is on main. Stage 1 is in progress on platform. The Spark profile runs a PostgreSQL JDBC count by default (TASK-303). TASK-304 writes the nine source tables to Bronze, then reconciles counts, selected sums and timestamp ranges. Run it only against a lab lake where overwriting Bronze is intended. See ADR-007 for timings and limitations. Silver is pending.
+Stage 0 is on main. Stage 1 is in progress on platform. The Spark profile runs a PostgreSQL JDBC count by default (TASK-303). TASK-304 writes the nine source tables to Bronze, then reconciles counts, selected sums and timestamp ranges. Run it only against a lab lake where overwriting Bronze is intended. See ADR-007 for timings and limitations. TASK-305 validates typed Bronze data, flags anomalies and quarantines invalid records. CI checks a single synthetic order and a corrupted copy. Full dataset verification on docker-lab is pending.
