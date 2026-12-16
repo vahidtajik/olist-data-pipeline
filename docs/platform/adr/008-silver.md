@@ -56,10 +56,40 @@ It also creates a separate temporary lake with deliberately broken keys, dates,
 relationships and amounts. The checks cover warning preservation and reject reasons.
 These checks do not establish full-release counts or VM performance.
 
+## Full release verification on docker-lab (2026-12-16)
+
+Spark 4.1.4, Java 17, local[2], eight shuffle partitions, UTC. The job at
+`249b45b` read a copy of the existing full Bronze release from a read-only
+mount and wrote to a separate Docker volume. The default lake was unchanged.
+The source database and CSV import were not rerun.
+
+| Table | Bronze | Silver | Flagged in Silver | Quarantine |
+|---|---:|---:|---:|---:|
+| customers | 99,441 | 99,441 | 0 | 0 |
+| sellers | 3,095 | 3,095 | 0 | 0 |
+| product_category_name_translation | 71 | 71 | 0 | 0 |
+| products | 32,951 | 32,951 | 0 | 0 |
+| zip_code_location | 19,015 | 19,015 | 0 | 0 |
+| orders | 99,441 | 99,441 | 1,396 | 0 |
+| order_items | 112,650 | 112,650 | 0 | 0 |
+| order_payments | 103,886 | 103,886 | 11 | 0 |
+| order_reviews | 99,224 | 99,224 | 0 | 0 |
+| Total | 569,774 | 569,774 | 1,407 | 0 |
+
+The three Bronze sums matched the Parquet readback and independent CSV
+totals exactly. Payments were BRL 16,008,872.12, item prices BRL 13,591,643.70
+and freight BRL 2,251,909.54. The flagged counts are rows, not individual
+rule violations. The run reconciles counts and totals, without checking
+every field for equality.
+
+Java logged hostname lookup errors at startup in the network-disabled container.
+Spark finished all tables and stopped normally. This run is a correctness
+check only. No performance conclusion is drawn from elapsed time.
+
 ## Impact on the Olist release
 
-Under the revised policy chronology alone excludes zero payments. Expect all
-1,433 related payments (BRL 209,487.61) to remain eligible. The CSVs include
+Under the revised policy chronology alone excludes zero payments. All 1,433 related
+payments (BRL 209,487.61) remained eligible. The CSVs include
 six canceled orders with recorded delivery. Warnings can overlap.
 
 ### Historical comparison with the original rejection policy
