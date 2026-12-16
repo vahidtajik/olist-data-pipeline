@@ -105,7 +105,8 @@ renamed columns. Run: `python -m pytest tests -v`
 
 Note: the expected numbers in these tests are calibrated to this exact version of the Olist dataset (the 9 files as downloaded). A different release of the data can fail them on purpose.
 
-Further test files cover the MongoDB part and the hardening of the migration: `tests/test_mongo_transform.py` (11 unit tests, no database), `tests/test_mongo_migration.py` (16 tests; 15 of them compare MongoDB with PostgreSQL, including a field-by-field comparison of 1,000 sampled orders against raw SQL, and run only when `MONGO_HOST` is set), and small tests for the command-line arguments, required environment variables, bulk-write error logging, indexes, the schema validator and the read snapshot. The Docker pipeline runs the PostgreSQL checks before migration and the rest of the suite afterwards. The [MongoDB validator](docs/mongodb/schema_design.md#validation) checks new writes. A post-migration test also checks stored orders against the current schema. Tests requiring MongoDB are skipped when `MONGO_HOST` is unset. GitHub Actions runs the database-independent subset.
+Further test files cover the MongoDB part and the hardening of the migration: `tests/test_mongo_transform.py` (11 unit tests, no database), `tests/test_mongo_migration.py` (16 tests; 15 of them compare MongoDB with PostgreSQL, including a field-by-field comparison of 1,000 sampled orders against raw SQL, and run only when `MONGO_HOST` is set), and small tests for the command-line arguments, required environment variables, bulk-write error logging, indexes, the schema validator and the read snapshot. The Docker pipeline runs the PostgreSQL checks before migration and the rest of the suite afterwards. The [MongoDB validator](docs/mongodb/schema_design.md#validation) checks new writes. A post-migration test also checks stored orders against the current schema. Tests requiring MongoDB are skipped when `MONGO_HOST` is unset.
+GitHub Actions runs lint and database-independent tests on pushes, pull requests and manual runs. A separate Compose job uses disposable credentials and empty volumes on the runner. It inserts one synthetic order across nine PostgreSQL tables, repeats schema validation and MongoDB migration, checks indexes and runs Spark Bronze reconciliation. The fixture tests integration without private CSVs. Full dataset counts and the CSV import still require the Olist release.
 
 ## Sample results (`sql/02_analysis.sql`)
 
@@ -183,7 +184,7 @@ tests/                     test_data_quality.py, test_mongo_transform.py,
                            test_migrate_env.py, test_migrate_write.py,
                            test_migrate_snapshot.py, test_config.py,
                            test_ensure_indexes.py, test_mongo_schema.py
-.github/workflows/         ci.yml (GitHub Actions: lint, tests without a database, docker build)
+.github/workflows/         ci.yml (GitHub Actions: lint, unit tests, Compose and Spark smoke test)
 ruff.toml, requirements-dev.txt   lint configuration and the pinned linter
 docs/platform/             architecture, environment and measured Bronze results
 spark_jobs/                JDBC check, Bronze job and reconciliation helpers

@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -40,9 +41,42 @@ jobs:
       # tests need PostgreSQL/MongoDB and run in the Docker Compose pipeline.
       - run: python -m pytest tests/test_mongo_transform.py tests/test_migrate_cli.py tests/test_config.py tests/test_migrate_env.py tests/test_migrate_write.py tests/test_ensure_indexes.py tests/test_mongo_schema.py tests/test_lake_common.py tests/test_load_data.py tests/test_phase1.py -q
 
-  docker-build:
+  compose-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: olist-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      DB_NAME: olist_ci
+      DB_USER: olist_ci
+      MONGO_DB: olist_ci
+      MONGO_USER: olist_ci
     steps:
       - uses: actions/checkout@v6
-      - run: docker build -t olist-pipeline-app:ci .
+        with:
+          persist-credentials: false
+      - name: Generate disposable database credentials
+        run: |
+          for key in DB_PASSWORD MONGO_PASSWORD; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+      - name: Validate Compose and start isolated databases
+        run: |
+          docker compose --profile spark config --quiet
+          docker compose build app
+          docker compose up -d --wait --wait-timeout 180 db mongo
+      - name: Check schema, migration, indexes and read snapshot
+        run: >-
+          docker compose run --rm --no-deps -T app
+          python -m pytest -xq tests/ci_smoke.py tests/test_mongo_schema.py
+          tests/test_ensure_indexes.py tests/test_migrate_snapshot.py
+      - name: Reconcile PostgreSQL and Bronze Parquet with Spark
+        run: |
+          docker compose --profile spark build spark
+          docker compose --profile spark run --rm --no-deps -T spark \
+            /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.ui.enabled=false \
+            /opt/spark/jobs/bronze.py
+      - name: Remove this run's containers and volumes
+        if: always()
+        run: docker compose --profile spark down --volumes --remove-orphans
