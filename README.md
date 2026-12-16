@@ -99,15 +99,17 @@ reference it; `order_items` also references `products` and `sellers`.
 
 ## Data quality tests
 
-`tests/test_data_quality.py` has 23 tests: row counts for all tables, 5-digit
+`tests/test_data_quality.py` has 24 tests: row counts for all tables, 5-digit
 zip codes, preserved leading zeros, the documented anomalies, no orphan rows,
 renamed columns. Run: `python -m pytest tests -v`
 
 Note: the expected numbers in these tests are calibrated to this exact version of the Olist dataset (the 9 files as downloaded). A different release of the data can fail them on purpose.
 
-Further test files cover the MongoDB part and the hardening of the migration: `tests/test_mongo_transform.py` (11 unit tests, no database), `tests/test_mongo_migration.py` (16 tests; 15 of them compare MongoDB with PostgreSQL, including a field-by-field comparison of 1,000 sampled orders against raw SQL, and run only when `MONGO_HOST` is set), and small tests for the command-line arguments, required environment variables, bulk-write error logging, indexes, the schema validator and the read snapshot. In Docker all 67 tests run. Outside Docker, without MongoDB, 17 of them are skipped. In CI (GitHub Actions) only tests that need no database run.
+Further test files cover the MongoDB part and the hardening of the migration: `tests/test_mongo_transform.py` (11 unit tests, no database), `tests/test_mongo_migration.py` (16 tests; 15 of them compare MongoDB with PostgreSQL, including a field-by-field comparison of 1,000 sampled orders against raw SQL, and run only when `MONGO_HOST` is set), and small tests for the command-line arguments, required environment variables, bulk-write error logging, indexes, the schema validator and the read snapshot. The Docker pipeline runs the PostgreSQL checks before migration and the rest of the suite afterwards. Outside Docker, without MongoDB, 17 of them are skipped. In CI (GitHub Actions) only tests that need no database run.
 
 ## Sample results (`sql/02_analysis.sql`)
+
+Monthly and category revenue both sum item prices on delivered orders only, excluding freight. The quality suite checks the totals across all categories before applying the top-ten limit.
 
 - **Repeat-buyer rate: 3.12%** (2,997 of 96,096 people), computed with
   `customer_unique_id`. Counting by `customer_id` would wrongly give 0%.
@@ -136,13 +138,17 @@ MONGO_USER=olist_mongo
 MONGO_PASSWORD=choose_a_password
 ````
 
-2. Run the whole pipeline with one command (starts PostgreSQL and MongoDB, creates the schema, loads the data, migrates the orders to MongoDB, creates the two measured MongoDB indexes, runs the 67 tests and the analytical queries):
+2. Run the whole pipeline with one command (starts PostgreSQL and MongoDB, checks or creates the schema, loads and validates PostgreSQL data, migrates orders to MongoDB, creates the two measured MongoDB indexes, then runs the remaining tests and analytical queries):
 
 ````text
 docker compose up --build --abort-on-container-exit
 ````
 
-3. Running it again is safe: the schema and load steps refuse to run when the tables already contain data, so nothing is deleted by accident. To reload on purpose, run `python src/olist_pipeline/load_data.py --reload` inside the app container. The MongoDB migration is idempotent too: running it again replaces each document with an identical one.
+3. On a rerun the schema step compares existing columns, nullability, primary keys, foreign keys and check constraints with a temporary copy of the DDL. This requires the PostgreSQL TEMP privilege. Missing tables in a partial schema or incompatible definitions stop the pipeline. Empty tables can be loaded after an interrupted first run.
+4. For this fixed CSV release, the loader skips a populated database only when all nine counts match `src/olist_pipeline/dataset.py`. A partial load stops the run. Matching counts alone do not validate the contents. PostgreSQL quality tests must also pass before the migration can start.
+5. Only for an intentional replacement in the lab, use `python src/olist_pipeline/load_data.py --reload` inside the app container. It truncates only the nine named tables with `RESTRICT`, which refuses external foreign-key dependencies. A count mismatch rolls the transaction back. Later quality-test failures block migration but do not undo that commit.
+
+The MongoDB migration is idempotent too: running it again replaces each document with an identical one.
 
 4. To reset everything (deletes the Docker volumes of PostgreSQL and MongoDB):
 

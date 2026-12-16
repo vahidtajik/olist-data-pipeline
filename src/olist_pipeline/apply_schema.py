@@ -1,78 +1,72 @@
-import os
+"""Create a fresh schema or validate the existing tables without deleting data."""
+
+import argparse
 import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL
+from sqlalchemy import text
 
-load_dotenv(override=True)
-
-config = {
-    "DB_HOST": os.getenv("DB_HOST"),
-    "DB_PORT": os.getenv("DB_PORT"),
-    "DB_NAME": os.getenv("DB_NAME"),
-    "DB_USER": os.getenv("DB_USER"),
-    "DB_PASSWORD": os.getenv("DB_PASSWORD"),
-}
-
-missing = [key for key, value in config.items() if not value]
-if missing:
-    raise ValueError(f"Missing environment variables: {missing}")
-
-url = URL.create(
-    drivername="postgresql+psycopg",
-    username=config["DB_USER"],
-    password=config["DB_PASSWORD"],
-    host=config["DB_HOST"],
-    port=int(config["DB_PORT"]),
-    database=config["DB_NAME"],
-)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from olist_pipeline.config import pg_engine
+from olist_pipeline.dataset import EXPECTED_ROWS
 
 SQL_FILE = Path("sql/01_create_tables.sql")
 DROP_FILE = Path("sql/00_drop.sql")
 
-TABLES = [
-    "customers", "sellers", "products", "product_category_name_translation",
-    "zip_code_location", "orders", "order_items", "order_payments", "order_reviews",
-]
+
+def schema_signature(conn, namespace):
+    # Each schema is first on its own search path so FK names render alike.
+    rows = conn.execute(text("""
+        SELECT c.relname,
+          ARRAY(SELECT ROW(a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull)::text
+                FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
+                ORDER BY a.attnum),
+          ARRAY(SELECT pg_get_constraintdef(k.oid) FROM pg_constraint k
+                WHERE k.conrelid=c.oid AND k.contype IN ('p','f','c') ORDER BY 1)
+        FROM pg_class c
+        WHERE c.relkind='r'
+          AND c.relnamespace = CASE WHEN :namespace = 'pg_temp' THEN pg_my_temp_schema()
+                                    ELSE 'public'::regnamespace::oid END
+    """), {"namespace": namespace})
+    return {name: (cols, constraints) for name, cols, constraints in rows if name in EXPECTED_ROWS}
 
 
-def count_rows(conn) -> int:
-    total = 0
-    for t in TABLES:
-        if conn.execute(text(f"SELECT to_regclass('public.{t}')")).scalar():
-            total += conn.execute(text(f"SELECT count(*) FROM {t}")).scalar()
-    return total
-
-def main() -> None:
-    engine = create_engine(url)
-
-    # Safety lock: refuse to run if the data tables already contain rows
-    with engine.connect() as conn:
-        rows = count_rows(conn)
-
-    if rows > 0 and "--force" not in sys.argv:
-        print(f"STOP: tables contain {rows} rows in total. Running this would delete all data.")
-        print("Use --force only if you really want a full reset.")
+def apply(conn, force=False):
+    ddl = SQL_FILE.read_text(encoding="utf-8")
+    if force:
+        conn.exec_driver_sql(DROP_FILE.read_text(encoding="utf-8"))
+    existing = schema_signature(conn, "public")
+    if not existing:
+        conn.exec_driver_sql(ddl)
+        print("Created Olist schema.")
         return
+    missing = EXPECTED_ROWS.keys() - existing.keys()
+    if missing:
+        raise SystemExit("STOP: incomplete schema. Missing: " + ", ".join(sorted(missing)))
 
-    sql = SQL_FILE.read_text(encoding="utf-8")
+    # Build a reference from the same DDL in a temporary namespace. Roll back
+    # the savepoint to discard it before leaving this transaction.
+    savepoint = conn.begin_nested()
+    try:
+        conn.exec_driver_sql("SET LOCAL search_path TO pg_temp")
+        conn.exec_driver_sql(ddl)
+        reference = schema_signature(conn, "pg_temp")
+    finally:
+        savepoint.rollback()
+    changed = [t for t in EXPECTED_ROWS if existing[t] != reference.get(t)]
+    if changed:
+        raise SystemExit("STOP: schema mismatch: " + ", ".join(changed))
+    print("SKIP: existing Olist columns and constraints match.")
 
-    # engine.begin() = one transaction: commits on success, rolls back on any error
-    with engine.begin() as conn:
-        if "--force" in sys.argv:
-            conn.exec_driver_sql(DROP_FILE.read_text(encoding="utf-8"))
-        conn.exec_driver_sql(sql)
 
-    with engine.connect() as conn:
-        tables = conn.execute(text(
-            "SELECT table_name FROM information_schema.tables "
-            "WHERE table_schema = 'public' ORDER BY table_name"
-        )).scalars().all()
-    print(f"{len(tables)} tables:")
-    for name in tables:
-        print(" -", name)
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--force", action="store_true", help="Drop and recreate Olist tables")
+    args = parser.parse_args()
+    load_dotenv(override=True)
+    with pg_engine().begin() as conn:
+        apply(conn, args.force)
 
 
 if __name__ == "__main__":

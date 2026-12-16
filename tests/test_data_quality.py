@@ -1,43 +1,25 @@
-import os
-
 import pytest
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL
+from sqlalchemy import text
+
+from olist_pipeline.config import pg_engine
+from olist_pipeline.dataset import EXPECTED_ROWS
+from olist_pipeline.run_queries import queries
 
 load_dotenv(override=True)
 
 
 @pytest.fixture(scope="module")
 def conn():
-    url = URL.create(
-        drivername="postgresql+psycopg",
-        username=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        host=os.getenv("DB_HOST"),
-        port=int(os.getenv("DB_PORT")),
-        database=os.getenv("DB_NAME"),
-    )
-    engine = create_engine(url)
-    with engine.connect() as c:
-        yield c
+    with pg_engine().connect() as conn:
+        yield conn
 
 
 def scalar(conn, sql):
     return conn.execute(text(sql)).scalar()
 
 
-@pytest.mark.parametrize("table, expected", [
-    ("customers", 99441),
-    ("sellers", 3095),
-    ("products", 32951),
-    ("product_category_name_translation", 71),
-    ("zip_code_location", 19015),
-    ("orders", 99441),
-    ("order_items", 112650),
-    ("order_payments", 103886),
-    ("order_reviews", 99224),
-])
+@pytest.mark.parametrize("table, expected", EXPECTED_ROWS.items())
 def test_row_counts(conn, table, expected):
     assert scalar(conn, f"SELECT count(*) FROM {table}") == expected
 
@@ -48,7 +30,7 @@ def test_row_counts(conn, table, expected):
     ("zip_code_location", "zip_code_prefix"),
 ])
 def test_zip_codes_are_5_digits(conn, table, col):
-    bad = scalar(conn, f"SELECT count(*) FROM {table} WHERE length({col}) <> 5")
+    bad = scalar(conn, f"SELECT count(*) FROM {table} WHERE {col} !~ '^[0-9]{{5}}$'")
     assert bad == 0
 
 
@@ -99,6 +81,7 @@ def test_product_columns_renamed(conn):
                      "WHERE table_name = 'products' AND column_name LIKE '%lenght%'")
     assert n == 0
 
+
 def test_every_order_has_a_customer(conn):
     n = scalar(conn, "SELECT count(*) FROM orders o "
                      "LEFT JOIN customers c ON c.customer_id = o.customer_id "
@@ -115,4 +98,18 @@ def test_orders_without_items_match_docs(conn):
 
 def test_zero_weight_products(conn):
     assert scalar(conn, "SELECT count(*) FROM products "
-                        "WHERE product_weight_g = 0") == 4    
+                        "WHERE product_weight_g = 0") == 4
+
+
+def test_revenue_uses_delivered_items_only(conn):
+    reports = dict(queries())
+    monthly, _, _, categories, _ = reports.values()
+    expected = scalar(conn, """
+        SELECT sum(price) FROM order_items
+        WHERE order_id IN (SELECT order_id FROM orders WHERE order_status = 'delivered')
+    """)
+    assert scalar(conn, f"SELECT sum(revenue) FROM ({monthly}) r") == expected
+    # Reconcile the complete category breakdown, before the top-ten limit.
+    all_categories, separator, _ = categories.rpartition("LIMIT 10")
+    assert separator, "Expected the category report to have a top-ten limit"
+    assert scalar(conn, f"SELECT sum(revenue) FROM ({all_categories}) r") == expected

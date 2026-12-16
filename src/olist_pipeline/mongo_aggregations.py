@@ -11,11 +11,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from pymongo import MongoClient
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL
+from sqlalchemy import text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from olist_pipeline.config import DB_VARS, MONGO_VARS, require_env
+from olist_pipeline.config import MONGO_VARS, pg_engine, require_env
 
 load_dotenv(override=True)
 RUNS = 5
@@ -61,14 +60,7 @@ CASES = [
 
 
 def pg_connection():
-    require_env(*DB_VARS)
-    url = URL.create(
-        drivername="postgresql+psycopg",
-        username=os.getenv("DB_USER"), password=os.getenv("DB_PASSWORD"),
-        host=os.getenv("DB_HOST"), port=int(os.getenv("DB_PORT")),
-        database=os.getenv("DB_NAME"),
-    )
-    return create_engine(url).connect()
+    return pg_engine().connect()
 
 
 def pg_result(conn, sql):

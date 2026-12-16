@@ -6,8 +6,9 @@ import pytest
 from bson.decimal128 import Decimal128
 from dotenv import load_dotenv
 from pymongo import MongoClient
-from sqlalchemy import bindparam, create_engine, text
-from sqlalchemy.engine import URL
+from sqlalchemy import bindparam, text
+
+from olist_pipeline.config import pg_engine
 
 load_dotenv(override=True)
 
@@ -16,15 +17,7 @@ SAMPLE_ID = "0008288aa423d2a3f00fcb17cd7d8719"
 
 @pytest.fixture(scope="module")
 def pg():
-    url = URL.create(
-        drivername="postgresql+psycopg",
-        username=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        host=os.getenv("DB_HOST"),
-        port=int(os.getenv("DB_PORT")),
-        database=os.getenv("DB_NAME"),
-    )
-    with create_engine(url).connect() as c:
+    with pg_engine().connect() as c:
         yield c
 
 

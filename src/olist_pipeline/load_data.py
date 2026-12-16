@@ -1,35 +1,22 @@
-import os
+import argparse
 import sys
 import time
 from pathlib import Path
 
 import pandas as pd
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL
+from sqlalchemy import text
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from olist_pipeline.config import DB_VARS, require_env
-
-load_dotenv(override=True)
-require_env(*DB_VARS)
-
-url = URL.create(
-    drivername="postgresql+psycopg",
-    username=os.getenv("DB_USER"),
-    password=os.getenv("DB_PASSWORD"),
-    host=os.getenv("DB_HOST"),
-    port=int(os.getenv("DB_PORT")),
-    database=os.getenv("DB_NAME"),
-)
-engine = create_engine(url)
+from olist_pipeline.config import pg_engine
+from olist_pipeline.dataset import EXPECTED_ROWS
 
 RAW = Path("data/raw/olist")
 
-TABLES = [
-    "customers", "sellers", "products", "product_category_name_translation",
-    "zip_code_location", "orders", "order_items", "order_payments", "order_reviews",
-]
+
+def make_engine():
+    load_dotenv(override=True)
+    return pg_engine()
 
 
 def read(name: str, **kwargs) -> pd.DataFrame:
@@ -49,25 +36,38 @@ def zip5(series: pd.Series) -> pd.Series:
 
 def count_rows(conn) -> dict:
     counts = {}
-    for t in TABLES:
-        if conn.execute(text(f"SELECT to_regclass('public.{t}')")).scalar():
-            counts[t] = conn.execute(text(f"SELECT count(*) FROM {t}")).scalar()
-        else:
-            counts[t] = 0
+    for table in EXPECTED_ROWS:
+        if not conn.execute(text(f"SELECT to_regclass('public.{table}')")).scalar():
+            raise SystemExit(f"STOP: missing table public.{table}. Check the schema before loading.")
+        counts[table] = conn.execute(text(f"SELECT count(*) FROM public.{table}")).scalar_one()
     return counts
 
+
+def require_complete(counts):
+    differences = [
+        f"{table}: expected {expected}, got {counts[table]}"
+        for table, expected in EXPECTED_ROWS.items()
+        if counts[table] != expected
+    ]
+    if differences:
+        raise SystemExit("STOP: unexpected Olist row counts. " + "; ".join(differences))
+
+
 def main() -> None:
-    reload_ = "--reload" in sys.argv
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reload", action="store_true", help="Replace existing Olist rows")
+    reload_ = parser.parse_args().reload
+    engine = make_engine()
 
     # One transaction: if any table fails, nothing is committed.
     with engine.begin() as conn:
-        filled = {t: n for t, n in count_rows(conn).items() if n > 0}
-        if filled and not reload_:
-            print("STOP: tables already contain data:", filled)
-            print("Use --reload to truncate and reload all tables.")
-            return
-        if filled:
-            conn.execute(text("TRUNCATE " + ", ".join(TABLES) + " CASCADE"))
+        counts = count_rows(conn)
+        if any(counts.values()):
+            if not reload_:
+                require_complete(counts)
+                print("SKIP: all nine Olist row counts match the expected release.")
+                return
+            conn.execute(text("TRUNCATE " + ", ".join(f"public.{t}" for t in EXPECTED_ROWS) + " RESTRICT"))
             print("Tables truncated (--reload).")
 
         # ---- 1. parent tables ----
@@ -128,10 +128,12 @@ def main() -> None:
             reviews[c] = pd.to_datetime(reviews[c])
         load(reviews, "order_reviews", conn)
 
-    # ---- 4. verify after commit ----
-    with engine.connect() as conn:
-        for t, n in count_rows(conn).items():
-            print(f"DB check {t}: {n}")
+        # Validate before committing, including on an explicit reload.
+        counts = count_rows(conn)
+        require_complete(counts)
+
+    for table, count in counts.items():
+        print(f"DB check {table}: {count}")
 
 
 if __name__ == "__main__":

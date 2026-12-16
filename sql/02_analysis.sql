@@ -32,14 +32,16 @@ SELECT count(*)                                                          AS peop
        round(100.0 * count(*) FILTER (WHERE n_orders > 1) / count(*), 2) AS repeat_pct
 FROM per_person;
 
--- 4) Top 10 product categories by revenue (LEFT JOIN because 2 categories lack a translation)
+-- 4) Top 10 product categories by delivered item revenue, excluding freight (LEFT JOIN because 2 categories lack a translation)
 SELECT coalesce(t.product_category_name_english, p.product_category_name, 'unknown') AS category,
        count(*)     AS items_sold,
        sum(i.price) AS revenue
 FROM order_items i
+JOIN orders o ON o.order_id = i.order_id
 JOIN products p ON p.product_id = i.product_id
 LEFT JOIN product_category_name_translation t
        ON t.product_category_name = p.product_category_name
+WHERE o.order_status = 'delivered'
 GROUP BY 1
 ORDER BY revenue DESC
 LIMIT 10;

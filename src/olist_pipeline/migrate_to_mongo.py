@@ -19,10 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so "olist_pipeli
 from dotenv import load_dotenv
 from pymongo import MongoClient, ReplaceOne
 from pymongo.errors import BulkWriteError
-from sqlalchemy import bindparam, create_engine, text
-from sqlalchemy.engine import URL
+from sqlalchemy import bindparam, text
 
-from olist_pipeline.config import DB_VARS, MONGO_VARS, require_env
+from olist_pipeline.config import MONGO_VARS, pg_engine, require_env
 from olist_pipeline.mongo_schema import apply_validator
 from olist_pipeline.mongo_transform import build_order_document
 
@@ -45,19 +44,6 @@ SQL_PAYMENTS = text("SELECT * FROM order_payments WHERE order_id IN :ids").bindp
     bindparam("ids", expanding=True))
 SQL_REVIEWS = text("SELECT * FROM order_reviews WHERE order_id IN :ids").bindparams(
     bindparam("ids", expanding=True))
-
-
-def pg_engine():
-    require_env(*DB_VARS)
-    url = URL.create(
-        drivername="postgresql+psycopg",
-        username=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        host=os.getenv("DB_HOST"),
-        port=int(os.getenv("DB_PORT")),
-        database=os.getenv("DB_NAME"),
-    )
-    return create_engine(url)
 
 
 def snapshot_connection(engine):
