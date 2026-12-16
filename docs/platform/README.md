@@ -20,6 +20,8 @@ D5 (lab machine and sizes) is recorded in [environment.md](environment.md).
 
 ## Status
 
-Stage 0 is on main. Stage 1 is in progress on platform. The Spark profile runs a PostgreSQL JDBC count by default (TASK-303). TASK-304 writes the nine source tables to Bronze, then reconciles counts, selected sums and timestamp ranges. Run it only against a lab lake where overwriting Bronze is intended. See ADR-007 for timings and limitations. TASK-305 validates typed Bronze data, flags anomalies and quarantines invalid records. CI checks a single synthetic order and a corrupted copy. The full docker-lab run retained 569,774 rows, including 1,407 flagged rows, with zero rejects and matching financial totals. See [ADR-008](adr/008-silver.md) for the isolated run and limitations.
+Stage 0 is on main. Stage 1 runs on the platform branch with local Parquet storage. The Spark profile runs a PostgreSQL JDBC count by default (TASK-303). TASK-304 writes the nine source tables to Bronze, then reconciles counts, selected sums and timestamp ranges. Run it only against a lab lake where overwriting Bronze is intended. See ADR-007 for timings and limitations. TASK-305 validates typed Bronze data, flags anomalies and quarantines invalid records. CI checks a single synthetic order and a corrupted copy. The full docker-lab run retained 569,774 rows, including 1,407 flagged rows, with zero rejects and matching financial totals. See [ADR-008](adr/008-silver.md) for the isolated run and limitations.
 
 [TASK-306 query comparison](benchmarks/README.md) records matching answers and provisional timings. The VM showed two long timer gaps under load. TASK-304b is deferred after both SeaweedFS 4.58 pulls failed on docker-lab. Neither the image nor S3A support has been validated there.
+
+[TASK-307 dimensional model and ERD](warehouse.md) proposes four facts and four dimensions for review. Warehouse implementation and dbt checks are pending.
