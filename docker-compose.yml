@@ -2,33 +2,56 @@ services:
   db:
     image: postgres:17
     environment:
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER:?Set DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:?Set DB_NAME}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    stop_grace_period: 60s
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$$POSTGRES_USER"
+          -d "$$POSTGRES_DB" -w -X -v ON_ERROR_STOP=1 -c 'SELECT 1' >/dev/null
+      timeout: 5s
+      start_period: 15s
       interval: 5s
       retries: 10
 
   mongo:
     image: mongo:8.0.38
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:?Set MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD}
     volumes:
       - mongodata:/data/db
+    stop_grace_period: 60s
     healthcheck:
       test:
-        - CMD-SHELL
-        - mongosh --quiet -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand('ping').ok" | grep -q 1
+        - CMD
+        - mongosh
+        - --quiet
+        - --norc
+        - --eval
+        - >-
+          const admin = db.getSiblingDB("admin");
+          admin.auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD);
+          if (!admin.runCommand({connectionStatus: 1}).authInfo.authenticatedUsers.length) quit(1);
+      timeout: 15s
+      start_period: 20s
       interval: 5s
       retries: 12
 
   app:
     build: .
-    command: python src/olist_pipeline/run_pipeline.py
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=128m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       db:
         condition: service_healthy
@@ -37,16 +60,16 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: "5432"
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:?Set DB_NAME}
+      DB_USER: ${DB_USER:?Set DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       MONGO_HOST: mongo
       MONGO_PORT: "27017"
-      MONGO_DB: ${MONGO_DB}
-      MONGO_USER: ${MONGO_USER}
-      MONGO_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_DB: ${MONGO_DB:?Set MONGO_DB}
+      MONGO_USER: ${MONGO_USER:?Set MONGO_USER}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD}
     volumes:
-      - ./data:/app/data
+      - ./data:/app/data:ro
   spark:
     profiles: ["spark"]
     build:
@@ -60,14 +83,14 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: "5432"
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:?Set DB_NAME}
+      DB_USER: ${DB_USER:?Set DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       LAKE_URI: file:///lake
     volumes:
       - ./spark_jobs:/opt/spark/jobs:ro
       - lake:/lake
-    command: ["/opt/spark/bin/spark-submit", "/opt/spark/jobs/jdbc_count.py"]     
+    command: ["/opt/spark/bin/spark-submit", "/opt/spark/jobs/jdbc_count.py"]
 
 volumes:
   pgdata:

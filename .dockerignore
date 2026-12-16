@@ -1,6 +1,18 @@
-.venv
-.git
-.env
-data
-__pycache__
-.pytest_cache
+# Allow only runtime code, SQL and the test suite in the app build context.
+**
+!requirements.txt
+!pytest.ini
+!src/
+src/*
+!src/olist_pipeline/
+src/olist_pipeline/*
+!src/olist_pipeline/*.py
+!spark_jobs/
+spark_jobs/*
+!spark_jobs/*.py
+!sql/
+sql/*
+!sql/*.sql
+!tests/
+tests/*
+!tests/*.py

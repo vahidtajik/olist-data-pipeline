@@ -150,7 +150,15 @@ docker compose up --build --abort-on-container-exit
 
 The MongoDB migration is idempotent too: running it again replaces each document with an identical one.
 
-4. To reset everything (deletes the Docker volumes of PostgreSQL and MongoDB):
+### Lab operations
+
+The app runs as UID 10001 with a read-only filesystem, a temporary /tmp and a read-only data mount. Give that UID read access to CSV files and traversal access to their directories on Linux. Keep private files outside the data directory. The build context excludes local data, credentials and logs.
+
+Compose rejects missing or empty database settings. The database checks authenticate against the database containers before starting the app. If credentials change, existing volumes retain their original accounts.
+
+Before shutting down the VM, let the pipeline finish, run `docker compose stop` and verify the container states with `docker compose ps -a`. PostgreSQL and MongoDB have a 60-second grace period. Then shut down Ubuntu and wait for the VM to power off before stopping Windows.
+
+**Destructive lab reset only.** The following command deletes named volumes for this project, including PostgreSQL, MongoDB and potentially the Spark lake. Do not use it for routine shutdown.
 
 ````text
 docker compose down -v
@@ -177,13 +185,14 @@ tests/                     test_data_quality.py, test_mongo_transform.py,
                            test_ensure_indexes.py, test_mongo_schema.py
 .github/workflows/         ci.yml (GitHub Actions: lint, tests without a database, docker build)
 ruff.toml, requirements-dev.txt   lint configuration and the pinned linter
-docs/platform/             plan for the next stage (ADRs, environment); nothing from it is built yet
+docs/platform/             architecture, environment and measured Bronze results
+spark_jobs/                JDBC check, Bronze job and reconciliation helpers
 ````
 
 ## Limitations and next steps
 
-- The load script is not idempotent: run it only on empty tables.
-- No orchestration yet. The Data Platform stage (Spark, dbt, Airflow, Kafka) is planned but not built yet: see [docs/platform](docs/platform/README.md).
+- The load checks row counts for a specific release. It cannot detect source changes that preserve those counts.
+- Spark JDBC and Bronze are implemented in the optional Spark profile. Silver, dbt, Airflow and Kafka are planned. See [docs/platform](docs/platform/README.md).
 - Dataset covers 2016 to 2018 and is not live.
 - The MongoDB migration only upserts: an order deleted later in PostgreSQL stays in MongoDB until the collection is rebuilt.
 - The PostgreSQL vs MongoDB comparison ran on one VM with both databases side by side. It is an experiment, not a benchmark.
