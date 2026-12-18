@@ -35,8 +35,7 @@ site locally, bind a writable directory to `/project/target` when running
   Revenue sums prices on delivered items, excluding freight. Payment totals
   cover every payment. Never join items directly to payments for either measure.
 
-The first build uses full-refresh Type 1 dimensions. Historical change tracking
-and incremental updates are separate work in TASK-310.
+The first build uses full-refresh Type 1 dimensions. See [TASK-310](incremental.md) for product history and incremental fact updates.
 
 ## Full release verification on docker-lab
 
