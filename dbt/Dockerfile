@@ -6,6 +6,8 @@ RUN pip install --no-cache-dir -r requirements.txt && pip check \
 COPY dbt_project.yml profiles.yml ./
 COPY models/ models/
 COPY tests/ tests/
+COPY macros/ macros/
+COPY snapshots/ snapshots/
 ENV DBT_PROFILES_DIR=/project DBT_SEND_ANONYMOUS_USAGE_STATS=false
 USER dbt
 ENTRYPOINT ["dbt"]

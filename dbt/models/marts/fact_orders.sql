@@ -1,3 +1,11 @@
+{{ config(
+    materialized='incremental',
+    incremental_strategy='delete+insert',
+    unique_key=['order_id'],
+    on_schema_change='fail',
+    post_hook="{{ prune_missing('stg_orders', ['order_id']) }}"
+) }}
+
 select
     o.order_id,
     c.customer_key,
@@ -12,3 +20,4 @@ select
 from {{ ref('stg_orders') }} as o
 left join {{ ref('dim_customer') }} as c on o.customer_id = c.customer_id
 left join {{ ref('dim_date') }} as d on o.order_purchase_timestamp::date = d.calendar_date
+{{ changed_rows() }}

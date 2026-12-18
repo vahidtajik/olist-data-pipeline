@@ -7,3 +7,7 @@
 !models/**
 !tests/
 !tests/**
+!macros/
+!macros/**
+!snapshots/
+!snapshots/**

@@ -102,6 +102,8 @@ jobs:
             /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.ui.enabled=false \
             /opt/spark/jobs/stage.py
           docker compose --profile dbt run --rm --no-deps -T dbt test
+      - name: Verify Phase 1 parity, incremental facts and product history
+        run: bash tests/ci_incremental.sh
       - name: Remove this run's containers and volumes
         if: always()
         run: docker compose --profile spark --profile dbt down --volumes --remove-orphans
