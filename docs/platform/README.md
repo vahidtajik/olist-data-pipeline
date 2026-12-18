@@ -29,3 +29,5 @@ Stage 0 is on main. Stage 1 runs on the platform branch with local Parquet stora
 [TASK-310](incremental.md) covers incremental facts, a product snapshot and comparison of all five Phase 1 queries.
 
 [TASK-311](airflow.md) runs a manual Airflow DAG with LocalExecutor and isolated metadata.
+
+[TASK-312](batch.md) verifies the complete Airflow batch on a synthetic fixture, including failure recovery and a monthly reporting backfill.

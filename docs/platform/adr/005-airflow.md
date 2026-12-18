@@ -24,7 +24,10 @@ includes a broker and Celery workers. This lab runs on a single VM.
 - [Test procedure and results](../airflow.md). Check memory before combining
   services. A post-run reading cannot establish peak RAM under Spark load.
 
-## Open question (TASK-312)
+## Batch execution (TASK-312)
 
-Choose how to launch Spark and dbt without giving the scheduler access to
-the host Docker socket. Measure capacity before co-locating heavy workloads.
+A [disposable host runner](../batch.md) launches a fixed list of operations
+in separate containers. Only one task runs at a time. The scheduler never
+mounts the Docker socket. The runner depends on the single LocalExecutor
+scheduler and cannot be reused unchanged for distributed workers. Measure
+VM capacity before running this combined profile on docker-lab.
