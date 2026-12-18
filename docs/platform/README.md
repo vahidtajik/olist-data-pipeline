@@ -27,3 +27,5 @@ Stage 0 is on main. Stage 1 runs on the platform branch with local Parquet stora
 [TASK-307 dimensional model and ERD](warehouse.md) defines four facts and four dimensions. See [TASK-308](staging.md) for staging. [TASK-309](marts.md) builds the marts and reconciles them against staging.
 
 [TASK-310](incremental.md) covers incremental facts, a product snapshot and comparison of all five Phase 1 queries.
+
+[TASK-311](airflow.md) runs a manual Airflow DAG with LocalExecutor and isolated metadata.

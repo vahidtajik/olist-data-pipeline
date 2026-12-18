@@ -1,6 +1,6 @@
 # Data Platform environment (TASK-300)
 
-All numbers below are copied from real command output on 2026-12-10.
+Measurements are from 2026-12-10 unless dated separately.
 Items marked "not measured" were not checked yet.
 
 ## Machines
@@ -53,3 +53,12 @@ Memory is measured with `docker stats --no-stream` after each stage and added he
 ## Known issues
 
 - On the Windows host, the variables `DB_PASSWORD`, `DB_PORT`, `DB_USER`, `DB_HOST` and `DB_NAME` are already defined in terminals and their source was not found (not in Windows environment variables, `.bashrc`, `.profile` or `.vscode`; the VS Code Python extension is an unverified guess). Fixed in effect by `load_dotenv(override=True)` in all scripts and tests (verified: 34 passed, 14 skipped on Windows with a wrong `DB_PASSWORD` set; 48 passed in Docker). The source of the variables is still unknown.
+
+## Airflow smoke test (2026-12-18)
+
+[GitHub Actions](https://github.com/vahidtajik/olist-data-pipeline/actions/runs/50315839527)
+reported 308.4 MiB for the API, 273.4 MiB for the scheduler, 191.8 MiB for
+the DAG processor and 50.83 MiB for metadata PostgreSQL. These are point
+samples from Docker stats after hello completed on a 7.746 GiB runner.
+The migration container had exited. Measure the VM separately before
+planning concurrent Spark and Airflow jobs.

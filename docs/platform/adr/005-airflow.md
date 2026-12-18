@@ -1,19 +1,30 @@
 # ADR-005: Airflow version and executor (D4)
 
-Status: accepted for planning (2026-12-10); versions pinned in TASK-311
+Status: accepted and tested in CI, 2026-12-18 (TASK-311)
 
 ## Context
-The official Airflow docs (stable = 3.4.0, checked 2026-12-10) describe a Docker Compose quick-start that runs CeleryExecutor with Redis as broker and PostgreSQL. In Airflow 3 the services are split: scheduler, dag-processor, api-server, worker, triggerer. The docs ask for at least 4 GB RAM for Docker (ideally 8 GB) and say the compose file is for learning, not production.
+
+The original plan considered 3.4.0. We pinned the 3.4.1 patch release by
+tag and digest in a separate Dockerfile. The official [Compose example](https://airflow.apache.org/docs/apache-airflow/3.4.1/howto/docker-compose/index.html)
+includes a broker and Celery workers. This lab runs on a single VM.
 
 ## Decision
-- Airflow 3.4.0, in its own image built FROM `apache/airflow:3.4.0`, following the official docs and constraints. Pin the exact tag only after the pull and `airflow version` succeed.
-- LocalExecutor, because one VM gains nothing from Celery workers and Redis. Not yet verified for 3.4.0: confirm in the executor docs and with a real run (TASK-311). Fallback: CeleryExecutor.
-- Metadata in a database separate from the Olist data.
-- Admin credentials from `.env` (not in Git). The official default `airflow`/`airflow` is never used.
-- dbt keeps its own image (ADR-002); Airflow does not share its Python environment.
+
+- [LocalExecutor](https://airflow.apache.org/docs/apache-airflow/3.4.1/core-concepts/executor/local.html)
+  runs tasks on the scheduler host. One task slot limits concurrent memory
+  demand and avoids a separate worker and broker. A heavy task could still
+  exhaust the scheduler's memory.
+- A dedicated Compose project provides PostgreSQL 17 for metadata, a one-shot
+  migration, API server, DAG processor and scheduler. The hello DAG needs
+  no triggerer. The dbt image stays independent (ADR-002).
+- [SimpleAuthManager](https://airflow.apache.org/docs/apache-airflow/3.4.1/core-concepts/auth-manager/simple/index.html)
+  is for this isolated lab only. Bind the API to loopback and supply fresh
+  lab credentials through the environment. Docker administrators can inspect
+  container environments. Never reuse production credentials.
+- [Test procedure and results](../airflow.md). Check memory before combining
+  services. A post-run reading cannot establish peak RAM under Spark load.
 
 ## Open question (TASK-312)
-How Airflow runs Spark and dbt jobs that live in other containers. Mounting the Docker socket is a known security risk; decide with evidence.
 
-## Limits
-Airflow is a heavy profile: run it with `core` only, not together with Spark or Kafka. Memory will be measured with `docker stats --no-stream` and recorded in `environment.md`.
+Choose how to launch Spark and dbt without giving the scheduler access to
+the host Docker socket. Measure capacity before co-locating heavy workloads.
