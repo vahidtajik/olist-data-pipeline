@@ -24,7 +24,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: ruff check src tests spark_jobs
+      - run: ruff check src tests spark_jobs docker/airflow
 
   unit-tests:
     runs-on: ubuntu-latest
@@ -117,3 +117,41 @@ jobs:
           persist-credentials: false
       - name: Migrate metadata and trigger a DAG with LocalExecutor
         run: bash docker/airflow/smoke.sh
+
+  batch-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSE_PROJECT_NAME: olist-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      DB_NAME: olist_ci
+      DB_USER: olist_ci
+      MONGO_DB: olist_ci
+      MONGO_USER: olist_ci
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Generate disposable database credentials
+        run: |
+          for key in DB_PASSWORD MONGO_PASSWORD; do
+            value=$(openssl rand -hex 24)
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+      - name: Validate Compose and start isolated databases
+        run: |
+          docker compose --profile spark config --quiet
+          docker compose build app
+          docker compose up -d --wait --wait-timeout 180 db mongo
+      - name: Check schema, migration, indexes and read snapshot
+        run: >-
+          docker compose run --rm --no-deps -T app
+          python -m pytest -xq tests/ci_smoke.py
+      - name: Run Airflow batch twice with a broken source between runs
+        run: |
+          docker compose --profile spark --profile dbt build spark dbt
+          docker compose stop mongo
+          bash docker/airflow/smoke.sh --batch
+      - name: Clean up fixture
+        if: always()
+        run: docker compose --profile spark --profile dbt down --volumes --remove-orphans

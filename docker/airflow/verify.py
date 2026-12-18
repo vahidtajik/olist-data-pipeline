@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -20,7 +21,8 @@ def request(path, token=None, body=None):
         return json.load(response)
 
 
-def verify():
+def verify(batch=False, expected="success", month=None):
+    dag_path = "/api/v2/dags/olist_batch" if batch else DAG
     token = request("/auth/token", body={
         "username": "olist",
         "password": os.environ["OLIST_ADMIN_PASSWORD"],
@@ -28,7 +30,7 @@ def verify():
     print("Authenticated to Airflow", flush=True)
     for _ in range(90):
         try:
-            dag = request(DAG, token)
+            dag = request(dag_path, token)
             if not dag["is_paused"]:
                 break
         except HTTPError as exc:
@@ -38,11 +40,21 @@ def verify():
     else:
         raise SystemExit("DAG unavailable or paused")
     run_id = "manual__olist_" + uuid4().hex
-    path = DAG + "/dagRuns"
-    request(path, token, {"dag_run_id": run_id, "logical_date": None})
-    print("Triggered olist_hello", run_id, flush=True)
-    for _ in range(120):
+    path = dag_path + "/dagRuns"
+    request(path, token, {"dag_run_id": run_id, "logical_date": None, "conf": {"month": month} if batch else {}})
+    print("Triggered", dag_path, run_id, flush=True)
+    for _ in range(1500 if batch else 120):
         state = request(f"{path}/{run_id}", token)["state"]
+        if batch and state in ("failed", "success"):
+            if state != expected:
+                raise SystemExit(f"Unexpected batch state: {state}")
+            for name in ("bronze", "silver", "stage", "dbt_run", "snapshot", "dbt_test", "reconcile", "backfill"):
+                info = request(f"{path}/{run_id}/taskInstances/{name}", token)
+                wanted = "success" if state == "success" else ("failed" if name == "bronze" else "upstream_failed")
+                if info["state"] != wanted:
+                    raise SystemExit(f"Unexpected {name} state: {info['state']}")
+            print("VERIFIED batch", state, month, flush=True)
+            return
         if state == "success":
             task = request(f"{path}/{run_id}/taskInstances/hello", token)
             if task["state"] != "success":
@@ -56,4 +68,7 @@ def verify():
 
 
 if __name__ == "__main__":
-    verify()
+    if len(sys.argv) == 3:
+        verify(True, sys.argv[1], sys.argv[2])
+    else:
+        verify()

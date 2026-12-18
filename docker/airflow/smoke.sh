@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# One isolated Airflow deployment. Does not read or modify Olist data.
+# One isolated Airflow deployment. Optional --batch requires a disposable CI fixture.
 set -euo pipefail
+if [[ ${1:-} == --batch ]]; then
+    [[ ${GITHUB_ACTIONS:-} == true && ${COMPOSE_PROJECT_NAME:-} =~ ^olist-ci-[0-9]+-[0-9]+$ ]]
+    export BATCH_PROJECT="$COMPOSE_PROJECT_NAME"
+fi
 cd "$(dirname "$0")"
 export COMPOSE_PROJECT_NAME="olist-af-$(openssl rand -hex 8)"
 export AF_PORT=0
@@ -41,4 +45,7 @@ executor=$("${dc[@]}" exec -T scheduler airflow config get-value core executor |
 echo "Executor $executor"
 [[ "$executor" == LocalExecutor ]]
 "${dc[@]}" exec -T api python /opt/airflow/verify.py
+if [[ ${1:-} == --batch ]]; then
+    python3 batch_runner.py
+fi
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' $("${dc[@]}" ps -q --status running)
