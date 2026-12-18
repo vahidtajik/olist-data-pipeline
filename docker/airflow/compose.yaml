@@ -1,0 +1,86 @@
+x-env: &env
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__CORE__PARALLELISM: "1"
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+  AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://api:8080/execution/
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${AF_DB_PASSWORD:?Use a random hex password}@metadata:5432/airflow
+  AIRFLOW__API_AUTH__JWT_SECRET: ${AF_JWT_SECRET:?Set AF_JWT_SECRET}
+  AIRFLOW__API_AUTH__JWT_ISSUER: olist-lab
+  AIRFLOW__CORE__FERNET_KEY: ${AF_FERNET_KEY:?Set AF_FERNET_KEY}
+  AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: olist:admin
+  AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /tmp/olist-users.json
+  AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: "1"
+  AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+  AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "1"
+  AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG: "1"
+
+x-service: &service
+  image: ${COMPOSE_PROJECT_NAME:-olist-airflow}-runtime:3.4.1
+  pull_policy: never
+  profiles: [airflow]
+  environment: *env
+  volumes:
+    - logs:/opt/airflow/logs
+  depends_on:
+    init:
+      condition: service_completed_successfully
+
+services:
+  metadata:
+    image: postgres:17
+    profiles: [airflow]
+    environment:
+      POSTGRES_DB: airflow
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AF_DB_PASSWORD:?Set AF_DB_PASSWORD}
+    volumes:
+      - metadata:/var/lib/postgresql/data
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "airflow", "-d", "airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  init:
+    <<: *service
+    build: .
+    command: ["db", "migrate"]
+    depends_on:
+      metadata:
+        condition: service_healthy
+
+  api:
+    <<: *service
+    environment:
+      <<: *env
+      OLIST_ADMIN_PASSWORD: ${AF_ADMIN_PASSWORD:?Set a lab-specific admin password}
+    command: ["bash", "-ec", "exec python /opt/airflow/start_api.py"]
+    ports:
+      - "127.0.0.1:${AF_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  processor:
+    <<: *service
+    command: ["dag-processor"]
+
+  scheduler:
+    <<: *service
+    command: ["scheduler"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8974/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+volumes:
+  metadata:
+  logs:
