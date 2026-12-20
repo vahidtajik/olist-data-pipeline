@@ -6,6 +6,8 @@ Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on
 
 [TASK-321](ci.md) explains the CI checks and which data each test uses.
 
+[TASK-322](full-run.md) runs the full Olist batch in an isolated Compose project and records timings and memory.
+
 ## Architecture decision records
 
 | ADR | Topic | Decision |

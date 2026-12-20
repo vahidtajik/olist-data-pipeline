@@ -20,6 +20,7 @@ free -m
 "${dc[@]}" config --quiet
 clock() { cut -d. -f1 /proc/uptime; }
 start=$(clock)
+uptime
 cleanup() {
     rc=$?
     trap - EXIT
@@ -33,9 +34,9 @@ trap 'exit 130' INT TERM
 
 sample() {
     local ids=() stats
-    mapfile -t ids < <(docker ps -q --filter "label=com.docker.compose.project=$project")
+    mapfile -t ids < <(timeout -k 3 12 docker ps -q --filter "label=com.docker.compose.project=$project")
     (( ${#ids[@]} )) || return 1
-    stats=$(timeout 15 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "${ids[@]}") || return 1
+    stats=$(timeout -k 3 20 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "${ids[@]}") || return 1
     [[ -n $stats ]] || return 1
     awk -v tag="$1" -v t="$(clock)" 'NF {print "RAM",tag,t,$1,$2}' <<< "$stats"
 }
@@ -44,14 +45,14 @@ stage() {
     shift
     echo "BEGIN $name"
     begin=$(clock)
-    (while true; do sample "$name" || true; sleep 3; done) &
+    (while sleep 8; do sample "$name" || echo "NO_SAMPLE $name"; done) &
     sampler=$!
     "$@"
     echo "TIME $name $(($(clock)-begin))"
     kill "$sampler" 2>/dev/null || true
     wait "$sampler" 2>/dev/null || true
     sampler=
-    sample "after-$name"
+    sample "after-$name" || echo "NO_SAMPLE after-$name" >&2
 }
 run() { "${dc[@]}" run --rm --no-deps -T "$@"; }
 setup() {
