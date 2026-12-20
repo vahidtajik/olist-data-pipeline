@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 python3 contract_checks.py
+python3 replay_checks.py
 export COMPOSE_PROJECT_NAME="olist-kafka-$(openssl rand -hex 8)"
 dc=(docker compose -f compose.yaml --profile kafka)
 cli() {
@@ -37,4 +38,11 @@ output=$(cli console-consumer --topic "$topic" --from-beginning --max-messages 2
     --formatter-property print.key=true --formatter-property 'key.separator=|' \
     --formatter-property print.partition=true --formatter-property print.offset=true)
 printf '%s\n' "$output" | python3 check_events.py --verify
+"${dc[@]}" --profile replay build producer
+"${dc[@]}" --profile replay run --rm --no-deps -T -v "$PWD/fixture:/data:ro" producer \
+    --publish --speed 600 --seed 42
+cli console-consumer --topic "$topic" --from-beginning --max-messages 9 --timeout-ms 30000 \
+    --formatter-property print.key=true --formatter-property 'key.separator=|' \
+    --formatter-property print.partition=true --formatter-property print.offset=true |
+    python3 replay_checks.py --verify
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "$("${dc[@]}" ps -q kafka)"

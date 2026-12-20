@@ -35,3 +35,5 @@ Stage 0 is on main. Stage 1 runs on the platform branch with local Parquet stora
 [TASK-312](batch.md) verifies the complete Airflow batch on a synthetic fixture, including failure recovery and a monthly reporting backfill.
 
 [TASK-314](kafka.md) defines the order lifecycle topic and verifies keyed replay after broker recreation.
+
+[TASK-315](producer.md) replays order lifecycle events with seeded ties and accelerated time.
