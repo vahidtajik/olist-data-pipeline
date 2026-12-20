@@ -12,5 +12,9 @@ description=$("${topics[@]}" --describe --topic "$topic")
 echo "$description"
 for setting in 'PartitionCount: 3' 'ReplicationFactor: 1' 'cleanup.policy=delete' \
   'retention.ms=604800000' 'segment.ms=3600000' 'message.timestamp.type=LogAppendTime'; do
-    grep -Fq "$setting" <<< "$description" || { echo "Missing $setting" >&2; exit 1; }
+    if [[ "$setting" == *"="* ]]; then
+        tr ',[:space:]' '\n' <<< "$description" | grep -Fx "$setting" >/dev/null
+    else
+        grep -Eq "${setting}([[:space:]]|$)" <<< "$description"
+    fi || { echo "Missing $setting" >&2; exit 1; }
 done

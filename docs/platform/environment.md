@@ -62,3 +62,11 @@ the DAG processor and 50.83 MiB for metadata PostgreSQL. These are point
 samples from Docker stats after hello completed on a 7.746 GiB runner.
 The migration container had exited. Measure the VM separately before
 planning concurrent Spark and Airflow jobs.
+
+## Kafka on GitHub Actions (2026-12-20)
+
+The [Kafka job](https://github.com/vahidtajik/olist-data-pipeline/actions/runs/50613486472)
+reported apache/kafka:4.4.0 at `sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f`.
+Docker image inspect reported 240139174 bytes. The running broker used
+332.3 MiB of 7.745 GiB in one sample after replay. This does not measure
+peak usage, download size or capacity on docker-lab.

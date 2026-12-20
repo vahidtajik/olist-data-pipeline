@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+python3 contract_checks.py
 export COMPOSE_PROJECT_NAME="olist-kafka-$(openssl rand -hex 8)"
 dc=(docker compose -f compose.yaml --profile kafka)
 cli() {
@@ -23,6 +24,7 @@ docker image inspect "$(docker inspect "$id" --format '{{.Image}}')" \
     --format 'IMAGE {{json .RepoDigests}} SIZE {{.Size}}'
 "${dc[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --version
 cli metadata-quorum describe --status
+bash topics.sh
 bash topics.sh
 topic=olist.orders.lifecycle.v1
 input=$(python3 check_events.py)
