@@ -76,6 +76,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - run: bash -n scripts/full_run.sh
       - run: ruff check dbt/check_lineage.py src tests spark_jobs docker/airflow docker/kafka
 
   unit-tests:
@@ -126,7 +127,7 @@ jobs:
         run: >-
           docker compose run --rm --no-deps -T app
           python -m pytest -xq tests/ci_smoke.py tests/test_mongo_schema.py
-          tests/test_ensure_indexes.py tests/test_migrate_snapshot.py
+          tests/test_ensure_indexes.py tests/test_migrate_snapshot.py tests/test_observability.py
       - name: Build dbt image and parse project before Spark
         run: |
           docker compose --profile dbt build dbt

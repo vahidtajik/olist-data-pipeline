@@ -16,3 +16,11 @@ sql/*
 !tests/
 tests/*
 !tests/*.py
+!dbt/
+dbt/*
+!dbt/check_lineage.py
+!docker/
+docker/*
+!docker/airflow/
+docker/airflow/*
+!docker/airflow/task_metrics.py

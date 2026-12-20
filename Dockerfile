@@ -10,6 +10,8 @@ COPY pytest.ini .
 COPY src/olist_pipeline/*.py ./src/olist_pipeline/
 COPY sql/*.sql ./sql/
 COPY tests/*.py ./tests/
+COPY dbt/check_lineage.py ./dbt/
+COPY docker/airflow/task_metrics.py ./docker/airflow/
 COPY spark_jobs/*.py ./spark_jobs/
 USER olist
 FROM base AS sync
