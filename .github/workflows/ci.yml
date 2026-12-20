@@ -13,6 +13,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  streaming-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: olist-stream-ci-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Recover hourly Spark state and verify Kafka replay and late events
+        run: bash tests/ci_streaming.sh
+
   sync-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 20
