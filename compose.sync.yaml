@@ -1,0 +1,12 @@
+# Combine with docker-compose.yml in a dedicated project.
+services:
+  kafka:
+    extends:
+      file: docker/kafka/compose.yaml
+      service: kafka
+  app:
+    build:
+      context: .
+      target: sync
+volumes:
+  broker-data:

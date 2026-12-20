@@ -39,3 +39,5 @@ Stage 0 is on main. Stage 1 runs on the platform branch with local Parquet stora
 [TASK-315](producer.md) replays order lifecycle events with seeded ties and accelerated time.
 
 [TASK-316](consumer.md) stores Kafka events in MongoDB and tests consumer recovery after a forced stop.
+
+[TASK-317](order-sync.md) resumes interrupted migrations and refreshes only affected MongoDB orders from PostgreSQL through Kafka.

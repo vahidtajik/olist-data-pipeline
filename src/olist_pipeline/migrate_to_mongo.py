@@ -1,7 +1,7 @@
 """Migrate orders from PostgreSQL (source of truth) to MongoDB (derived read model).
 
 Usage:
-    python src/olist_pipeline/migrate_to_mongo.py [--batch-size N] [--limit N] [--drop]
+    python src/olist_pipeline/migrate_to_mongo.py [--batch-size N] [--limit N] [--drop] [--checkpoint NAME [--resume]]
 
 Safe to re-run: every order is written with an upsert keyed by _id = order_id.
 Only --drop deletes the collection. It checks the first batch before dropping,
@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # so "olist_pipeli
 from dotenv import load_dotenv
 from pymongo import MongoClient, ReplaceOne
 from pymongo.errors import BulkWriteError, PyMongoError
+from pymongo.write_concern import WriteConcern
 from sqlalchemy import bindparam, text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -81,6 +82,10 @@ def group_by_order(rows_):
 def fetch_batch(conn, last, n):
     """Five queries per batch, no matter how many orders (no N+1)."""
     orders = rows(conn, SQL_ORDERS, last=last, n=n)
+    return related(conn, orders)
+
+
+def related(conn, orders):
     if not orders:
         return [], {}, {}, {}, {}
     ids = [o["order_id"] for o in orders]
@@ -90,6 +95,17 @@ def fetch_batch(conn, last, n):
     payments = group_by_order(rows(conn, SQL_PAYMENTS, ids=ids))
     reviews = group_by_order(rows(conn, SQL_REVIEWS, ids=ids))
     return orders, customers, items, payments, reviews
+
+
+def fetch_document(conn, oid):
+    """Rebuild exactly one order from the same joins as the bulk path."""
+    selected = rows(conn, text("SELECT * FROM orders WHERE order_id = :oid"), oid=oid)
+    orders, customers, items, payments, reviews = related(conn, selected)
+    if not orders:
+        return None
+    order = orders[0]
+    return build_order_document(order, customers[order["customer_id"]], items.get(oid, []),
+                                payments.get(oid, []), reviews.get(oid, []))
 
 
 def write(coll, ops, oids):
@@ -122,7 +138,13 @@ def main() -> int:
     ap.add_argument("--batch-size", type=int, default=500)
     ap.add_argument("--limit", type=int, default=None, help="only migrate the first N orders (for testing)")
     ap.add_argument("--drop", action="store_true", help="drop the MongoDB collection first")
+    ap.add_argument("--checkpoint", help="new migration name, or an existing name with --resume")
+    ap.add_argument("--resume", action="store_true", help="continue after the last acknowledged batch")
     args = ap.parse_args()
+    if args.resume and not args.checkpoint:
+        ap.error("--resume requires --checkpoint NAME")
+    if args.checkpoint is not None and (not args.checkpoint.strip() or args.drop or args.limit is not None):
+        ap.error("checkpoints require a name and cannot be combined with --drop or --limit")
     if args.batch_size < 1:
         ap.error("--batch-size must be >= 1")
     if args.limit is not None and args.limit < 1:
@@ -145,6 +167,32 @@ def main() -> int:
         return 1
 
 
+def open_checkpoint(conn, coll, name, resume):
+    db = coll.database
+    info = next(db.list_collections(filter={"name": coll.name}))
+    identity = {"_id": name, "target": info["info"]["uuid"],
+                "source": conn.execute(text(
+                    "SELECT current_database() || ':' || 'public.orders'::regclass::oid::text"
+                )).scalar_one(), "complete": False}
+    checkpoints = db.get_collection("migration_checkpoints", write_concern=WriteConcern(w=1, j=True))
+    if resume:
+        state = checkpoints.find_one(identity)
+        if not state:
+            raise SystemExit("No unfinished checkpoint for this source and target")
+        last = state["last"]
+    else:
+        checkpoints.insert_one(dict(identity, last=""))
+        last = ""
+    return checkpoints, identity, last
+
+
+def advance(checkpoints, identity, previous, current, complete=False):
+    result = checkpoints.update_one(dict(identity, last=previous),
+                                    {"$set": {"last": current, "complete": complete}})
+    if result.matched_count != 1:
+        raise SystemExit("Checkpoint changed concurrently. Stop and inspect the migration.")
+
+
 def migrate(engine, coll, args):
     if not args.drop:
         apply_validator(coll.database, coll.name)
@@ -153,6 +201,10 @@ def migrate(engine, coll, args):
     last, batch_no, t0 = "", 0, time.perf_counter()
 
     with snapshot_connection(engine) as conn:
+        if args.checkpoint:
+            coll = coll.with_options(write_concern=WriteConcern(w=1, j=True))
+            checkpoints, identity, last = open_checkpoint(conn, coll, args.checkpoint, args.resume)
+            log.info("Checkpoint starts after order_id=%s", last)
         while True:
             n = args.batch_size
             if args.limit is not None:
@@ -167,7 +219,7 @@ def migrate(engine, coll, args):
                     return 1
                 break
             batch_no += 1
-            last = orders[-1]["order_id"]
+            previous, last = last, orders[-1]["order_id"]
             total["extracted"] += len(orders)
 
             transform_failed = 0
@@ -204,6 +256,14 @@ def migrate(engine, coll, args):
             total["failed"] += failed
             log.info("batch %d: orders=%d inserted=%d modified=%d failed=%d in %.2fs",
                      batch_no, len(orders), inserted, modified, failed, time.perf_counter() - tb)
+
+            if args.checkpoint:
+                if failed:
+                    log.error("Batch failed. Resume from the previous checkpoint after correcting the cause.")
+                    break
+                advance(checkpoints, identity, previous, last)
+        if args.checkpoint and not total["failed"]:
+            advance(checkpoints, identity, last, last, complete=True)
 
     secs = time.perf_counter() - t0
     log.info("documents in MongoDB collection %s: %d", coll.full_name, coll.count_documents({}))

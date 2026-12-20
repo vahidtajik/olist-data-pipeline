@@ -9,6 +9,10 @@ from olist_pipeline.migrate_to_mongo import main
         ["--batch-size", "0"],
         ["--batch-size", "-5"],
         ["--limit", "0"],
+        ["--resume"],
+        ["--checkpoint", ""],
+        ["--checkpoint", "x", "--drop"],
+        ["--checkpoint", "x", "--limit", "10"],
         ["--drop", "--limit", "10"],
     ],
 )
