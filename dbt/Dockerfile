@@ -3,7 +3,7 @@ WORKDIR /project
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && pip check \
     && useradd --uid 10002 --create-home dbt && chown dbt /project
-COPY dbt_project.yml profiles.yml ./
+COPY check_lineage.py dbt_project.yml profiles.yml ./
 COPY models/ models/
 COPY tests/ tests/
 COPY macros/ macros/

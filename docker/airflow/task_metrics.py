@@ -1,5 +1,6 @@
 """Record host-dispatched operations in the isolated Olist fixture."""
 
+import json
 from contextlib import contextmanager
 from time import monotonic_ns
 
@@ -53,4 +54,8 @@ def measure(sql, run_id, step, attempt, month):
                 WHERE run_id=:'run' AND task_id=:'step' AND attempt=:attempt;""",
             month, run=run_id, step=step, attempt=attempt, status=status, duration=elapsed,
             incoming="" if incoming is None else incoming, outgoing="" if outgoing is None else outgoing)
-        print("METRIC", run_id, step, attempt, status, elapsed, incoming, outgoing, flush=True)
+        print(json.dumps({
+            "event": "task_finished", "run_id": run_id, "task_id": step,
+            "attempt": attempt, "purchase_month": month, "status": status,
+            "duration_ms": elapsed, "rows_in": incoming, "rows_out": outgoing,
+        }), flush=True)

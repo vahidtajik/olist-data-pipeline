@@ -72,7 +72,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: ruff check src tests spark_jobs docker/airflow docker/kafka
+      - run: ruff check dbt/check_lineage.py src tests spark_jobs docker/airflow docker/kafka
 
   unit-tests:
     runs-on: ubuntu-latest
@@ -87,7 +87,7 @@ jobs:
       - run: pip install -r requirements.txt
       # Only the tests that need no database. The data-quality and migration
       # tests need PostgreSQL/MongoDB and run in the Docker Compose pipeline.
-      - run: python -m pytest tests/test_mongo_transform.py tests/test_migrate_cli.py tests/test_config.py tests/test_migrate_env.py tests/test_migrate_write.py tests/test_ensure_indexes.py tests/test_mongo_schema.py tests/test_lake_common.py tests/test_load_data.py tests/test_phase1.py -q
+      - run: python -m pytest tests/test_mongo_transform.py tests/test_migrate_cli.py tests/test_config.py tests/test_migrate_env.py tests/test_migrate_write.py tests/test_ensure_indexes.py tests/test_mongo_schema.py tests/test_lake_common.py tests/test_load_data.py tests/test_phase1.py tests/test_observability.py -q
 
   compose-smoke:
     runs-on: ubuntu-latest
@@ -142,6 +142,7 @@ jobs:
           docker compose --profile dbt run --rm --no-deps -T dbt build
           docker compose --profile dbt run --rm --no-deps -T --entrypoint sh dbt -ec '
             dbt docs generate
+            python check_lineage.py
             test -s target/index.html && test -s target/catalog.json && test -s target/manifest.json
           '
       - name: Refresh without breaking existing staging views

@@ -1,5 +1,6 @@
 **
 !Dockerfile
+!check_lineage.py
 !requirements.txt
 !dbt_project.yml
 !profiles.yml

@@ -2,6 +2,8 @@
 
 Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on the same data. Everything runs on one VM; no claim of large-scale distributed processing.
 
+[TASK-320](quality.md) covers item reconciliation, JSON attempt logs and dbt lineage checks.
+
 ## Architecture decision records
 
 | ADR | Topic | Decision |
