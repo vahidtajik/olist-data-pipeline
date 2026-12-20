@@ -7,7 +7,7 @@ from airflow.dag_processing.dagbag import DagBag
 
 class TestDags(unittest.TestCase):
     def test_imports_and_dependencies(self):
-        bag = DagBag(dag_folder="/opt/airflow/dags", include_examples=False)
+        bag = DagBag(dag_folder="/opt/airflow/dags")
         self.assertFalse(bag.import_errors, bag.import_errors)
         self.assertEqual(set(bag.dags), {"olist_hello", "olist_batch"})
         self.assertEqual(set(bag.dags["olist_hello"].task_ids), {"hello"})

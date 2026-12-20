@@ -30,4 +30,6 @@ Stage 0 is on main. Stage 1 runs on the platform branch with local Parquet stora
 
 [TASK-311](airflow.md) runs a manual Airflow DAG with LocalExecutor and isolated metadata.
 
+[TASK-313](metrics.md) checks DAG imports and dependencies and records per-attempt metrics in PostgreSQL and a CI artifact.
+
 [TASK-312](batch.md) verifies the complete Airflow batch on a synthetic fixture, including failure recovery and a monthly reporting backfill.
