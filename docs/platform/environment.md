@@ -70,3 +70,45 @@ reported apache/kafka:4.4.0 at `sha256:833b867a9585a141da455dc2b57431c65cbccb27f
 Docker image inspect reported 240139174 bytes. The running broker used
 332.3 MiB of 7.745 GiB in one sample after replay. This does not measure
 peak usage, download size or capacity on docker-lab.
+
+## Full batch rehearsal
+
+On 2026-12-20, [the runner at d4889be](https://github.com/vahidtajik/olist-data-pipeline/blob/d4889be5dba9a612ab096300468cbd5492e37deb/scripts/full_run.sh)
+completed the pinned release on docker-lab in **1,023 seconds (17 min 03 s)**.
+The VM had two vCPUs, 7,424 MiB RAM, no swap and 15 GiB free on the root
+filesystem. The databases and lake started empty. Docker could reuse cached
+layers and the Spark image. This is one successful run, not a cold-image benchmark.
+
+| Stage | Seconds | Samples during stage | Largest sampled sum (MiB) | After stage (MiB) |
+|---|---:|---:|---:|---:|
+| Build and start services | 120 | 1 | 362.0 | 119.9 |
+| PostgreSQL load, checks and MongoDB | 292 | 22 | 917.8 | 420.1 |
+| Bronze | 129 | 9 | 965.8 | 159.7 |
+| Silver | 156 | 14 | 1,392.8 | 159.9 |
+| Stage in PostgreSQL | 102 | 9 | 916.7 | 162.8 |
+| dbt build, docs and lineage | 84 | 6 | 609.5 | unavailable |
+| Five SQL comparisons | 4 | 0 | unavailable | 297.9 |
+
+The commands account for 887 seconds. The remaining 136 seconds include
+between-stage sampling, stopping MongoDB and cleanup. Each sample sums
+the project containers reported together by Docker stats. The largest
+observed sum is a lower bound on peak usage. BuildKit and host memory
+are outside these sums. Some sampling calls returned no data during setup,
+Bronze and after dbt. The last comparison finished before the first poll.
+
+### Validation
+
+- PostgreSQL quality checks passed (24), followed by 94 tests after migration.
+  MongoDB received 99,441 orders in 71.7 seconds with zero failed writes.
+- Bronze, Silver and staging each reported 569,774 rows in and out.
+- dbt passed all 108 build nodes, including 90 data tests. Four fact paths
+  passed the manifest check.
+- Monthly (23 rows), delivery (27), repeat buyers (1), categories (10) and
+  reviews (1) matched in both directions, including duplicate multiplicities.
+- Both the runner and SSH returned zero after cleanup.
+
+An earlier attempt stopped after setup because the script treated a missing
+stats sample as a failed stage. A separate preflight hit a 60-second Docker
+information timeout. The successful run omitted that extra probe and logged
+missing samples separately. The root cause of the slow Docker responses
+was not established. See the [runbook](full-run.md) for reproduction.

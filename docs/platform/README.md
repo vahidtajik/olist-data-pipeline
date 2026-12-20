@@ -1,6 +1,6 @@
 # Data Platform docs
 
-Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on the same data. Everything runs on one VM; no claim of large-scale distributed processing.
+Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on the same data. The full batch runs on one VM. Airflow, Kafka, streaming and Delta also have separate CI fixtures.
 
 [TASK-320](quality.md) covers item reconciliation, JSON attempt logs and dbt lineage checks.
 
@@ -16,7 +16,7 @@ Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on
 | [002](adr/002-warehouse-dbt-postgres.md) | Warehouse engine (D1) | PostgreSQL + dbt-postgres, own dbt image |
 | [003](adr/003-lakehouse-delta.md) | Lakehouse format (D2) | Delta Lake on Spark 4.1.x, confirmed at Stage 5 |
 | [004](adr/004-object-storage.md) | Object storage (D3) | Local volume first, S3-compatible store later (MinIO is archived) |
-| [005](adr/005-airflow.md) | Orchestration (D4) | Airflow 3.4.0, LocalExecutor, own image |
+| [005](adr/005-airflow.md) | Orchestration (D4) | Airflow 3.4.1, LocalExecutor, own image |
 | [006](adr/006-spark-version-image.md) | Spark version and image (TASK-303) | Spark 4.1.4, official `spark` image, Java 17 |
 | [007](adr/007-bronze-layout.md) | Bronze (TASK-304) | Nine Parquet tables, monthly order partitions and reconciliation |
 | [008](adr/008-silver.md) | Silver (TASK-305) | Typed Parquet, quality flags and quarantine |

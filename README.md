@@ -1,13 +1,17 @@
-# Olist E-Commerce Data Pipeline (PostgreSQL + MongoDB)
+# Olist e-commerce data platform
 
-[![CI](https://github.com/vahidtajik/olist-data-pipeline/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vahidtajik/olist-data-pipeline/actions/workflows/ci.yml)
+[![CI](https://github.com/vahidtajik/olist-data-pipeline/actions/workflows/ci.yml/badge.svg?branch=platform)](https://github.com/vahidtajik/olist-data-pipeline/actions/workflows/ci.yml)
 
-An end-to-end relational data engineering project: raw CSV files go in, a
-validated PostgreSQL database comes out, with data-quality tests and analytical
-SQL on top.
+How do you keep a sales report correct when an order has several items,
+payments and reviews? This project follows 99,441 Brazilian e-commerce
+orders from CSV files through PostgreSQL, a MongoDB read model and a
+Spark and dbt warehouse. All five reports matched the original SQL in a [17 min 03 s VM run](docs/platform/environment.md#full-batch-rehearsal).
 
-The orders are then copied into MongoDB as one document per order (a derived
-read model), and the two databases are compared on three read use cases.
+**Run the full batch** on a Linux Docker host with the source files in
+`data/raw/olist/` using `bash scripts/full_run.sh`. The [runbook](docs/platform/full-run.md)
+lists prerequisites and cleanup behavior. This rehearsal creates fresh
+databases and removes them on exit. For a persistent local lab, use the
+[core setup](#run-the-core-services-with-docker).
 
 **Dataset:** Brazilian E-Commerce Public Dataset by Olist (9 CSV files, about
 1.5 million rows in total, mostly in `geolocation`).
@@ -30,25 +34,40 @@ is not redistributed in this repository.
 
 ## Architecture
 
-````text
-data/raw/olist/*.csv.gz
-        |
-        v
-src/olist_pipeline/load_data.py   (pandas: clean, cast, aggregate)
-        |
-        v
-PostgreSQL 17   (schema in sql/01_create_tables.sql)
-        |
-        +--> tests/test_data_quality.py   (pytest)
-        +--> sql/02_analysis.sql          (analytical queries)
-        |
-        +--> src/olist_pipeline/migrate_to_mongo.py   (batched upsert, idempotent)
-                |
-                v
-             MongoDB 8.0   (one document per order, collection olist.orders)
-                |
-                +--> tests/test_mongo_migration.py   (compares with PostgreSQL)
-````
+```mermaid
+flowchart TD
+    csv["9 compressed CSV files"] --> load["Python and pandas"]
+    load --> pg[("PostgreSQL 17")]
+    pg --> quality["pytest quality checks"]
+    quality --> mongo[("MongoDB order documents")]
+    pg --> bronze["Spark JDBC to Bronze Parquet"]
+    bronze --> silver["Silver validation and flags"]
+    silver --> stage["PostgreSQL staging"]
+    stage --> marts["dbt snapshots and star schema"]
+    pg --> check["Compare five SQL reports"]
+    marts --> check
+    subgraph labs["Separate integration tests"]
+        af["Airflow LocalExecutor"] --> fixture["Batch fixture and retries"]
+        events["Historical replay"] --> kafka["Kafka lifecycle events"]
+        kafka --> stream["Spark hourly sales"]
+        kafka --> log[("MongoDB event log")]
+        outbox["PostgreSQL outbox"] --> refresh["Kafka refresh requests"]
+        refresh --> projection[("Order projection")]
+        delta["Delta Lake"] --> demo["Compare updates with Parquet"]
+    end
+```
+
+The full batch uses the upper data path. The independent labs use small
+fixtures so a crash or late record has a predictable result. The Spark
+lake uses a local named volume. Each stage runs on one host.
+
+| Explore | Evidence |
+|---|---|
+| Run the batch | [Runbook](docs/platform/full-run.md) / [Measured resources](docs/platform/environment.md#full-batch-rehearsal) |
+| Understand the model | [Warehouse ERD](docs/platform/warehouse.md) / [Architecture decisions](docs/platform/README.md#architecture-decision-records) |
+| Compare engines | [Spark, pandas and PostgreSQL](docs/platform/benchmarks/README.md) / [PostgreSQL and MongoDB](docs/mongodb/sql_vs_mongodb.md) |
+| Check recovery | [Airflow](docs/platform/batch.md) / [Order sync](docs/platform/order-sync.md) / [Late events](docs/platform/streaming.md) |
+| Inspect CI | [Test scope](docs/platform/ci.md) / [Quality and lineage](docs/platform/quality.md) / [Delta lab](docs/platform/lakehouse.md) |
 
 ## Data model
 
@@ -106,7 +125,9 @@ renamed columns. Run: `python -m pytest tests -v`
 Note: the expected numbers in these tests are calibrated to this exact version of the Olist dataset (the 9 files as downloaded). A different release of the data can fail them on purpose.
 
 Further test files cover the MongoDB part and the hardening of the migration: `tests/test_mongo_transform.py` (11 unit tests, no database), `tests/test_mongo_migration.py` (16 tests; 15 of them compare MongoDB with PostgreSQL, including a field-by-field comparison of 1,000 sampled orders against raw SQL, and run only when `MONGO_HOST` is set), and small tests for the command-line arguments, required environment variables, bulk-write error logging, indexes, the schema validator and the read snapshot. The Docker pipeline runs the PostgreSQL checks before migration and the rest of the suite afterwards. The [MongoDB validator](docs/mongodb/schema_design.md#validation) checks new writes. A post-migration test also checks stored orders against the current schema. Tests requiring MongoDB are skipped when `MONGO_HOST` is unset.
-GitHub Actions runs lint and database-independent tests on pushes, pull requests and manual runs. A separate Compose job uses disposable credentials and empty volumes on the runner. It inserts one synthetic order across nine PostgreSQL tables, repeats schema validation and MongoDB migration, checks indexes and runs Spark Bronze reconciliation. The fixture tests integration without private CSVs. Full dataset counts and the CSV import still require the Olist release.
+[GitHub Actions](docs/platform/ci.md) runs lint and unit tests before seven
+integration jobs. The Compose job uses one synthetic order. The full release
+and CSV load are checked separately on docker-lab.
 
 ## Sample results (`sql/02_analysis.sql`)
 
@@ -124,7 +145,7 @@ Monthly and category revenue both sum item prices on delivered orders only, excl
 - **547 orders have more than one review**, so naive joins to reviews would
   duplicate rows.
 
-## Run with Docker (recommended)
+## Run the core services with Docker
 
 Requires Docker with the Compose plugin. Raw data files must be in `data/raw/olist/`.
 
@@ -184,19 +205,19 @@ tests/                     test_data_quality.py, test_mongo_transform.py,
                            test_migrate_env.py, test_migrate_write.py,
                            test_migrate_snapshot.py, test_config.py,
                            test_ensure_indexes.py, test_mongo_schema.py
-.github/workflows/         ci.yml (GitHub Actions: lint, unit tests, Compose and Spark smoke test)
+.github/workflows/         ci.yml (GitHub Actions: lint, unit tests and seven smoke jobs)
 ruff.toml, requirements-dev.txt   lint configuration and the pinned linter
-docs/platform/             architecture, environment and measured Bronze results
-spark_jobs/                JDBC check, Bronze job and reconciliation helpers
+docs/platform/             architecture, runbooks, benchmarks and limitations
+spark_jobs/                Bronze, Silver, staging, streaming and Delta experiments
+dbt/                       staging views, facts, dimensions, snapshot and tests
+docker/                    Spark, Airflow, Kafka and Delta lab environments
 ````
 
 ## Limitations and next steps
 
-- The load checks row counts for a specific release. It cannot detect source changes that preserve those counts.
-- Spark JDBC and Bronze are implemented in the optional Spark profile. Silver, dbt, Airflow and Kafka are planned. See [docs/platform](docs/platform/README.md).
-- Dataset covers 2016 to 2018 and is not live.
-- The MongoDB migration only upserts: an order deleted later in PostgreSQL stays in MongoDB until the collection is rebuilt.
-- The PostgreSQL vs MongoDB comparison ran on one VM with both databases side by side. It is an experiment, not a benchmark.
-- A changed order reaches MongoDB only by rerunning the whole migration (about a minute here). There is no checkpoint, resume or incremental sync yet.
-- The extract is read in one REPEATABLE READ snapshot, but this was checked only by asking PostgreSQL for the isolation level, not by writing to the database during a migration.
-- The two permanent MongoDB indexes were measured for read queries on one VM; their effect on write time was not measured.
+- The 2016 to 2018 release is static. Count checks alone cannot detect all changes to values.
+- Full MongoDB upserts do not remove stale documents. The separate [outbox lab](docs/platform/order-sync.md) handles order refreshes and deletions. Shared dimension changes still require reconciliation.
+- A migration checkpoint can resume a stable release. It does not preserve a database snapshot across process restarts.
+- The single-broker Kafka lab has no replica failover. Replayed lifecycle events use historical timestamps. Late events can leave the hourly report incomplete.
+- The VM tests use local Parquet storage and local Spark. Cluster throughput, object storage and production failover remain unmeasured.
+- The MongoDB read comparison found no consistent speed advantage. Index maintenance cost during writes remains unmeasured.
