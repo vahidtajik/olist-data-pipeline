@@ -13,6 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lakehouse-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compare Delta and Parquet updates, history, schema and compaction
+        run: bash docker/lakehouse/smoke.sh
+
   streaming-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 25

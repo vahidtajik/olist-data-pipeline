@@ -6,7 +6,7 @@ Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on
 
 | ADR | Topic | Decision |
 |---|---|---|
-| [001](adr/001-architecture.md) | Overall architecture | Postgres -> Spark -> lake (bronze/silver) -> staging -> dbt -> star schema; Airflow; Kafka; Delta later |
+| [001](adr/001-architecture.md) | Overall architecture | Postgres -> Spark -> lake (bronze/silver) -> staging -> dbt -> star schema; Airflow; Kafka; isolated Delta lab |
 | [002](adr/002-warehouse-dbt-postgres.md) | Warehouse engine (D1) | PostgreSQL + dbt-postgres, own dbt image |
 | [003](adr/003-lakehouse-delta.md) | Lakehouse format (D2) | Delta Lake on Spark 4.1.x, confirmed at Stage 5 |
 | [004](adr/004-object-storage.md) | Object storage (D3) | Local volume first, S3-compatible store later (MinIO is archived) |
@@ -43,3 +43,5 @@ Stage 0 is on main. Stage 1 runs on the platform branch with local Parquet stora
 [TASK-317](order-sync.md) resumes interrupted migrations and refreshes only affected MongoDB orders from PostgreSQL through Kafka.
 
 [TASK-318](streaming.md) computes hourly sales with Spark Structured Streaming and checks recovery and late-data differences.
+
+[TASK-319](lakehouse.md) compares Delta Lake and plain Parquet on updates, history, additive schema changes and compaction.

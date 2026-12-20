@@ -1,0 +1,27 @@
+services:
+  lakehouse:
+    image: spark:4.1.4-scala2.13-java17-python3-ubuntu
+    profiles: [lakehouse]
+    volumes:
+      - ../../spark_jobs/lakehouse.py:/opt/spark/lakehouse.py:ro
+    command:
+      - /opt/spark/bin/spark-submit
+      - --master
+      - local[2]
+      - --packages
+      - io.delta:delta-spark_4.1_2.13:4.3.1
+      - --repositories
+      - https://repo.maven.apache.org/maven2
+      - --conf
+      - spark.jars.ivy=/tmp/ivy
+      - --conf
+      - spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension
+      - --conf
+      - spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog
+      - --conf
+      - spark.sql.shuffle.partitions=2
+      - --conf
+      - spark.databricks.delta.snapshotPartitions=2
+      - --conf
+      - spark.ui.enabled=false
+      - /opt/spark/lakehouse.py
