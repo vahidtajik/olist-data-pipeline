@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   lakehouse-smoke:
+    needs: [lint, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -24,6 +25,7 @@ jobs:
         run: bash docker/lakehouse/smoke.sh
 
   streaming-smoke:
+    needs: [lint, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -36,6 +38,7 @@ jobs:
         run: bash tests/ci_streaming.sh
 
   sync-smoke:
+    needs: [lint, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -48,6 +51,7 @@ jobs:
         run: bash tests/ci_order_sync.sh
 
   kafka-smoke:
+    needs: [lint, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -85,11 +89,15 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - run: pip install -r requirements.txt
-      # Only the tests that need no database. The data-quality and migration
-      # tests need PostgreSQL/MongoDB and run in the Docker Compose pipeline.
-      - run: python -m pytest tests/test_mongo_transform.py tests/test_migrate_cli.py tests/test_config.py tests/test_migrate_env.py tests/test_migrate_write.py tests/test_ensure_indexes.py tests/test_mongo_schema.py tests/test_lake_common.py tests/test_load_data.py tests/test_phase1.py tests/test_observability.py -q
+      - name: Discover unit tests without database fixtures
+        run: >-
+          python -m pytest -q tests
+          --ignore=tests/test_data_quality.py
+          --ignore=tests/test_mongo_migration.py
+          --ignore=tests/test_migrate_snapshot.py
 
   compose-smoke:
+    needs: [lint, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -111,7 +119,7 @@ jobs:
           done
       - name: Validate Compose and start isolated databases
         run: |
-          docker compose --profile spark config --quiet
+          docker compose --profile spark --profile dbt config --quiet
           docker compose build app
           docker compose up -d --wait --wait-timeout 180 db mongo
       - name: Check schema, migration, indexes and read snapshot
@@ -119,6 +127,10 @@ jobs:
           docker compose run --rm --no-deps -T app
           python -m pytest -xq tests/ci_smoke.py tests/test_mongo_schema.py
           tests/test_ensure_indexes.py tests/test_migrate_snapshot.py
+      - name: Build dbt image and parse project before Spark
+        run: |
+          docker compose --profile dbt build dbt
+          docker compose --profile dbt run --rm --no-deps -T dbt parse --no-partial-parse
       - name: Reconcile PostgreSQL and Bronze Parquet with Spark
         run: |
           docker compose --profile spark build spark
@@ -130,15 +142,19 @@ jobs:
           docker compose --profile spark run --rm --no-deps -T spark
           /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.ui.enabled=false
           /opt/spark/jobs/check_silver.py
-      - name: Load Silver and build dbt staging and marts
+      - name: Load Silver fixture into PostgreSQL
         run: |
-          docker compose --profile dbt build dbt
-          docker compose --profile dbt run --rm --no-deps -T dbt --version
           for job in silver stage; do
             docker compose --profile spark run --rm --no-deps -T spark \
               /opt/spark/bin/spark-submit --master 'local[2]' --conf spark.ui.enabled=false \
               --conf spark.sql.shuffle.partitions=2 "/opt/spark/jobs/$job.py"
           done
+      - name: Compile all dbt SQL including full-release assertions
+        run: >-
+          docker compose --profile dbt run --rm --no-deps -T dbt
+          compile --vars '{"full_release": true}'
+      - name: Build fixture models and verify lineage
+        run: |
           docker compose --profile dbt run --rm --no-deps -T dbt build
           docker compose --profile dbt run --rm --no-deps -T --entrypoint sh dbt -ec '
             dbt docs generate
@@ -158,6 +174,7 @@ jobs:
         run: docker compose --profile spark --profile dbt down --volumes --remove-orphans
 
   airflow-smoke:
+    needs: [lint, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -168,6 +185,7 @@ jobs:
         run: bash docker/airflow/smoke.sh
 
   batch-smoke:
+    needs: [lint, unit-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -189,7 +207,7 @@ jobs:
           done
       - name: Validate Compose and start isolated databases
         run: |
-          docker compose --profile spark config --quiet
+          docker compose --profile spark --profile dbt config --quiet
           docker compose build app
           docker compose up -d --wait --wait-timeout 180 db mongo
       - name: Check schema, migration, indexes and read snapshot

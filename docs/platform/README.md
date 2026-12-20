@@ -4,6 +4,8 @@ Extension of the Olist pipeline: lake, warehouse, orchestration and streaming on
 
 [TASK-320](quality.md) covers item reconciliation, JSON attempt logs and dbt lineage checks.
 
+[TASK-321](ci.md) explains the CI checks and which data each test uses.
+
 ## Architecture decision records
 
 | ADR | Topic | Decision |
