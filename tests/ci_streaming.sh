@@ -72,3 +72,7 @@ bash docker/kafka/stream.sh --available-now
 report
 [[ $(report) == $'10:00|2|12.90\n11:00|1|5.00\n14:00|1|6.00' ]]
 echo "VERIFIED expired window stayed closed after a second restart"
+difference=$(sql < sql/07_compare_hourly.sql)
+echo "Hourly SQL difference: $difference"
+[[ "$difference" == '2018-01-01 10:00:00|3|2|102.90|12.90' ]]
+echo "VERIFIED only the intentionally expired order is missing from hourly totals"
