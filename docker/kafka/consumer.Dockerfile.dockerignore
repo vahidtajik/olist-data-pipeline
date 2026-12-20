@@ -1,0 +1,5 @@
+**
+!consumer.Dockerfile
+!consumer.py
+!check_events.py
+!lifecycle-v1.schema.json

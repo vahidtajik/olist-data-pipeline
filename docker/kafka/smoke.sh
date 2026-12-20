@@ -4,7 +4,9 @@ cd "$(dirname "$0")"
 python3 contract_checks.py
 python3 replay_checks.py
 export COMPOSE_PROJECT_NAME="olist-kafka-$(openssl rand -hex 8)"
-dc=(docker compose -f compose.yaml --profile kafka)
+STREAM_PASSWORD=$(openssl rand -hex 24)
+export STREAM_PASSWORD
+dc=(docker compose -f compose.yaml -f consumer.yaml --profile kafka --profile consume)
 cli() {
     local tool=$1
     shift
@@ -19,7 +21,7 @@ cleanup() {
 }
 "${dc[@]}" config --quiet
 trap cleanup EXIT
-"${dc[@]}" up -d --wait --wait-timeout 200
+"${dc[@]}" up -d --wait --wait-timeout 200 kafka
 id=$("${dc[@]}" ps -q kafka)
 docker image inspect "$(docker inspect "$id" --format '{{.Image}}')" \
     --format 'IMAGE {{json .RepoDigests}} SIZE {{.Size}}'
@@ -33,7 +35,7 @@ printf '%s\n' "$input" | cli console-producer --topic "$topic" --sync \
     --reader-property parse.key=true --reader-property 'key.separator=|' --command-property acks=all
 # Recreate the broker, preserving only the named log volume.
 "${dc[@]}" down --timeout 60
-"${dc[@]}" up -d --wait --wait-timeout 200
+"${dc[@]}" up -d --wait --wait-timeout 200 kafka
 output=$(cli console-consumer --topic "$topic" --from-beginning --max-messages 2 --timeout-ms 30000 \
     --formatter-property print.key=true --formatter-property 'key.separator=|' \
     --formatter-property print.partition=true --formatter-property print.offset=true)
@@ -45,4 +47,11 @@ cli console-consumer --topic "$topic" --from-beginning --max-messages 9 --timeou
     --formatter-property print.key=true --formatter-property 'key.separator=|' \
     --formatter-property print.partition=true --formatter-property print.offset=true |
     python3 replay_checks.py --verify
+"${dc[@]}" build consumer
+"${dc[@]}" up -d --wait --wait-timeout 180 stream-mongo
+"${dc[@]}" run --rm --no-deps -T --entrypoint python \
+    -v "$PWD/recovery_checks.py:/app/recovery_checks.py:ro" \
+    -v "$PWD/events.json:/app/events.json:ro" \
+    -v "$PWD/fixture:/app/fixture:ro" \
+    -v "$PWD/producer.py:/app/producer.py:ro" consumer -B /app/recovery_checks.py
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "$("${dc[@]}" ps -q kafka)"

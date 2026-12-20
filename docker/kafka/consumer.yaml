@@ -1,0 +1,29 @@
+services:
+  stream-mongo:
+    image: mongo:8.0.38
+    profiles: [consume]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: stream
+      MONGO_INITDB_ROOT_PASSWORD: ${STREAM_PASSWORD:?Set a disposable lab password}
+    volumes:
+      - stream-data:/data/db
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "db.adminCommand({ping: 1}).ok || quit(1)"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  consumer:
+    profiles: [consume]
+    build:
+      context: .
+      dockerfile: consumer.Dockerfile
+    environment:
+      STREAM_PASSWORD: ${STREAM_PASSWORD:?Set a disposable lab password}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  stream-data:
