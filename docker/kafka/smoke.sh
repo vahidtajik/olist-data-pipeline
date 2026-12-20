@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export COMPOSE_PROJECT_NAME="olist-kafka-$(openssl rand -hex 8)"
+dc=(docker compose -f compose.yaml --profile kafka)
+cli() {
+    local tool=$1
+    shift
+    "${dc[@]}" exec -T kafka "/opt/kafka/bin/kafka-$tool.sh" --bootstrap-server kafka:9092 "$@"
+}
+cleanup() {
+    code=$?
+    trap - EXIT
+    if [[ $code != 0 ]]; then "${dc[@]}" logs --tail 45 kafka || true; fi
+    "${dc[@]}" down --volumes --timeout 60 || code=1
+    exit "$code"
+}
+"${dc[@]}" config --quiet
+trap cleanup EXIT
+"${dc[@]}" up -d --wait --wait-timeout 200
+id=$("${dc[@]}" ps -q kafka)
+docker image inspect "$(docker inspect "$id" --format '{{.Image}}')" \
+    --format 'IMAGE {{json .RepoDigests}} SIZE {{.Size}}'
+"${dc[@]}" exec -T kafka /opt/kafka/bin/kafka-topics.sh --version
+cli metadata-quorum describe --status
+bash topics.sh
+topic=olist.orders.lifecycle.v1
+input=$(python3 check_events.py)
+printf '%s\n' "$input" | cli console-producer --topic "$topic" --sync \
+    --reader-property parse.key=true --reader-property 'key.separator=|' --command-property acks=all
+# Recreate the broker, preserving only the named log volume.
+"${dc[@]}" down --timeout 60
+"${dc[@]}" up -d --wait --wait-timeout 200
+output=$(cli console-consumer --topic "$topic" --from-beginning --max-messages 2 --timeout-ms 30000 \
+    --formatter-property print.key=true --formatter-property 'key.separator=|' \
+    --formatter-property print.partition=true --formatter-property print.offset=true)
+printf '%s\n' "$output" | python3 check_events.py --verify
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' "$("${dc[@]}" ps -q kafka)"
