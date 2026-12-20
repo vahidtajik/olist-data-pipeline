@@ -41,6 +41,7 @@ for i in {1..120}; do
     sleep 3
 done
 "${dc[@]}" exec -T api airflow version
+"${dc[@]}" exec -T api python /opt/airflow/check_dags.py
 executor=$("${dc[@]}" exec -T scheduler airflow config get-value core executor | tail -1)
 echo "Executor $executor"
 [[ "$executor" == LocalExecutor ]]

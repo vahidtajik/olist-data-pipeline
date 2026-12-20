@@ -64,12 +64,15 @@ def copy_table(table):
 
 
 failed = 0
+rows_in = rows_out = 0
 print("[bronze] table | rows PostgreSQL | rows lake | status | seconds", flush=True)
 for table, spec in TABLES.items():
     t0 = time.perf_counter()
     copy_table(table)
     pg = jdbc(query=pg_stats_sql(table, spec)).first().asDict()
     lake = lake_stats(spark.read.parquet(f"{LAKE}/bronze/{table}"), spec)
+    rows_in += int(pg['n'])
+    rows_out += int(lake['n'])
     problems = compare_stats(pg, lake)
     status = "OK" if not problems else "MISMATCH " + "; ".join(problems)
     failed += 1 if problems else 0
@@ -77,4 +80,6 @@ for table, spec in TABLES.items():
 
 spark.stop()
 print(f"[bronze] tables with problems: {failed}", flush=True)
+if not failed:
+    print(f"OLIST_ROWS {rows_in} {rows_out}", flush=True)
 sys.exit(1 if failed else 0)

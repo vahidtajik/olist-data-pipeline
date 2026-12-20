@@ -166,6 +166,9 @@ def run(spark, lake):
 if __name__ == "__main__":
     session = SparkSession.builder.appName("silver").config("spark.sql.session.timeZone", "UTC").getOrCreate()
     try:
-        run(session, os.getenv("LAKE_URI", "file:///lake").rstrip("/"))
+        report = run(session, os.getenv("LAKE_URI", "file:///lake").rstrip("/"))
+        rows_in = sum(kept + rejected for kept, _, rejected in report.values())
+        rows_out = sum(kept for kept, _, _ in report.values())
+        print(f"OLIST_ROWS {rows_in} {rows_out}", flush=True)
     finally:
         session.stop()

@@ -152,6 +152,14 @@ jobs:
           docker compose --profile spark --profile dbt build spark dbt
           docker compose stop mongo
           bash docker/airflow/smoke.sh --batch
+      - name: Preserve runner metrics before removing the fixture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: batch-metrics
+          path: batch-metrics.csv
+          if-no-files-found: error
+          retention-days: 7
       - name: Clean up fixture
         if: always()
         run: docker compose --profile spark --profile dbt down --volumes --remove-orphans

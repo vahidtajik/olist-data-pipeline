@@ -21,7 +21,7 @@ def request(path, token=None, body=None):
         return json.load(response)
 
 
-def verify(batch=False, expected="success", month=None):
+def verify(batch=False, expected="success", month=None, run_id=None):
     dag_path = "/api/v2/dags/olist_batch" if batch else DAG
     token = request("/auth/token", body={
         "username": "olist",
@@ -39,7 +39,7 @@ def verify(batch=False, expected="success", month=None):
         time.sleep(4)
     else:
         raise SystemExit("DAG unavailable or paused")
-    run_id = "manual__olist_" + uuid4().hex
+    run_id = run_id or "manual__olist_" + uuid4().hex
     path = dag_path + "/dagRuns"
     request(path, token, {"dag_run_id": run_id, "logical_date": None, "conf": {"month": month} if batch else {}})
     print("Triggered", dag_path, run_id, flush=True)
@@ -68,7 +68,7 @@ def verify(batch=False, expected="success", month=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 3:
-        verify(True, sys.argv[1], sys.argv[2])
+    if len(sys.argv) == 4:
+        verify(True, sys.argv[1], sys.argv[2], sys.argv[3])
     else:
         verify()

@@ -78,6 +78,8 @@ def load(spark):
                 check_table(stmt, target, name, stats[name])
             conn.commit()
             print("[stage] committed all nine tables", flush=True)
+            total = sum(table["rows"] for table in stats.values())
+            print(f"OLIST_ROWS {total} {total}", flush=True)
         finally:
             if not conn.getAutoCommit():
                 conn.rollback()
