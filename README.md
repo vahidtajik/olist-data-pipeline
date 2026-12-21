@@ -7,11 +7,21 @@ payments and reviews? This project follows 99,441 Brazilian e-commerce
 orders from CSV files through PostgreSQL, a MongoDB read model and a
 Spark and dbt warehouse. All five reports matched the original SQL in a [17 min 03 s VM run](docs/platform/environment.md#full-batch-rehearsal).
 
-**Run the full batch** on a Linux Docker host with the source files in
-`data/raw/olist/` using `bash scripts/full_run.sh`. The [runbook](docs/platform/full-run.md)
-lists prerequisites and cleanup behavior. This rehearsal creates fresh
-databases and removes them on exit. For a persistent local lab, use the
-[core setup](#run-the-core-services-with-docker).
+For your **first run on Linux**, follow the [clean-checkout guide](docs/platform/full-run.md)
+to download the dataset and prepare the nine input files. From the checkout
+root, use the path to your extracted CSVs in the first command.
+
+```bash
+bash scripts/prepare_data.sh "$HOME/Downloads/olist"
+bash scripts/full_run.sh
+```
+
+The batch creates fresh databases and removes them on exit. For a persistent
+local lab, use the [core setup](#run-the-core-services-with-docker).
+Without the dataset, run `bash tests/ci_prepare_data.sh` and
+`bash tests/ci_full_run.sh` to test preparation and control flow with a
+simulated Docker client. [CI](docs/platform/ci.md) also runs real containers
+with synthetic data.
 
 **Dataset:** Brazilian E-Commerce Public Dataset by Olist (9 CSV files, about
 1.5 million rows in total, mostly in `geolocation`).

@@ -1,12 +1,38 @@
-# TASK-322 - Full batch rehearsal
+# Run the full Olist batch from a fresh checkout
 
-From the repository root on a Linux Docker host with Compose, Python 3.11+,
-Bash, gzip, OpenSSL and coreutils, place the nine original compressed files
-in `data/raw/olist/` and run:
+Use a Linux host with a local Docker daemon, Docker Compose v2 or newer,
+Git, Bash, Python 3.11+, gzip, OpenSSL, GNU coreutils, awk, cmp, free and uptime.
+Ensure your user can run Docker. Initial builds need network access for
+container images, Python packages and the PostgreSQL JDBC driver.
+The [reference run](environment.md#full-batch-rehearsal) used two vCPUs,
+7,424 MiB RAM and 15 GiB free disk. These are observations, not minimums.
+
+## First run
+
+1. Clone the repository using the URL in GitHub's Code menu. Open a shell
+   in the checkout root. Check that `docker info`, `docker compose version`
+   and `python3 --version` work. No local Python packages, running databases,
+   SSH connection to the author or project credentials are required.
+2. Download the [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce).
+   Extract it outside the repository. Use the directory directly containing
+   the nine CSVs. Keep the original filenames and bytes. The pinned counts
+   and checks depend on this release. See [data notes](../data_source.md).
+3. Run the following commands from the checkout root. Replace the first
+   argument with the directory from step 2. Skip the preparation command
+   if the nine matching .csv.gz files already exist under data/raw/olist.
 
 ```bash
+bash scripts/prepare_data.sh "$HOME/Downloads/olist"
 bash scripts/full_run.sh
 ```
+
+Preparation reads only the expected filenames, ignores unrelated files
+and refuses an existing destination. It writes compressed copies readable
+by UID 10001. Use a private checkout on shared systems. Subsequent batch
+runs only need the second command. To try another release, prepare a new
+checkout rather than mixing inputs. Keep data and private logs out of Git.
+
+## What runs
 
 Use a local Docker daemon. Allow space for image builds, both databases
 and Parquet files. The input directory is read-only inside the app.
