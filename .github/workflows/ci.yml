@@ -76,6 +76,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
+      - name: Verify Olist input preparation on synthetic CSVs
+        run: bash tests/ci_prepare_data.sh
       - name: Test the full runner with a simulated Docker client
         run: bash tests/ci_full_run.sh
       - run: ruff check dbt/check_lineage.py src tests spark_jobs docker/airflow docker/kafka
